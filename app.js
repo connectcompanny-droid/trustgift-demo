@@ -64,9 +64,47 @@ function renderDemoHistory(table) {
   }).join("")}</ol>`;
 }
 
+function renderDemoDashboard() {
+  const activeBoardCount = demoTableSimulation.unlockedThrough + 1;
+  const entries = demoTableSimulation.tables.flatMap(table =>
+    table.history.filter(event => event.type === "entry")
+  );
+  const simulatedContribution = entries.reduce((total, event) => total + event.sentPoints, 0);
+  const simulatedCredits = entries.reduce((total, event) => total + event.receivedPoints, 0);
+
+  document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
+  document.querySelector("#dashboard-active-boards-note").textContent = t("{count} available", {
+    count: levels.length - activeBoardCount
+  });
+  document.querySelector("#dashboard-contributions").textContent = t("{amount} demo points", {
+    amount: formatDemoPoints(simulatedContribution)
+  });
+  document.querySelector("#dashboard-balance").textContent = t("Not configured");
+  document.querySelector("#dashboard-credits").textContent = t("{amount} demo points", {
+    amount: formatDemoPoints(simulatedCredits)
+  });
+
+  const nextBoardIndex = demoTableSimulation.unlockedThrough + 1;
+  const progressValue = document.querySelector("#dashboard-next-progress");
+  const progressNote = document.querySelector("#dashboard-next-note");
+  if (nextBoardIndex < levels.length) {
+    const currentTable = demoTableSimulation.tables[demoTableSimulation.unlockedThrough];
+    const entriesToUnlock = Math.min(currentTable.entriesThisCycle, 4);
+    progressValue.textContent = `${entriesToUnlock}/4`;
+    progressNote.textContent = t("{count} more entries to unlock {board}.", {
+      count: 4 - entriesToUnlock,
+      board: levels[nextBoardIndex].name
+    });
+  } else {
+    progressValue.textContent = "5/5";
+    progressNote.textContent = t("All 5 demo boards are unlocked.");
+  }
+}
+
 function renderDemoTables() {
   if (demoTableSimulation.activeBoardIndex !== null) {
     renderDemoBoard(demoTableSimulation.activeBoardIndex);
+    renderDemoDashboard();
     return;
   }
 
@@ -108,6 +146,7 @@ function renderDemoTables() {
       <button class="button level-action ${unlocked ? "" : "locked-button"}" type="button" data-open-demo-board="${index}" ${unlocked ? "" : "disabled"}>${unlocked ? t("Open the board →") : t("Locked →")}</button>
     </article>`;
   }).join("");
+  renderDemoDashboard();
 }
 
 function renderDemoBoard(index) {
@@ -380,7 +419,7 @@ function setSignedOutView() {
   document.querySelector("#profile-full-name").textContent = "Demo member";
   document.querySelector("#profile-username").textContent = "@demo";
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
-  document.querySelector("#referral-count").textContent = "0";
+  document.querySelector("#dashboard-directs").textContent = "0";
   document.querySelector("#gifts-referral-count").textContent = "0";
   document.querySelector("#referrals-total").textContent = "0";
   document.querySelector("#referrals-active").textContent = "0";
@@ -392,6 +431,7 @@ function setSignedOutView() {
   document.querySelector("#profile-contact-status").textContent = "";
   document.querySelector("#leaderboard-opt-in").checked = false;
   referralsCache = [];
+  renderDemoDashboard();
   selectedSupportThreadId = null;
   selectedAdminThreadId = null;
   selectedAdminThreadStatus = null;
@@ -436,7 +476,8 @@ async function loadProfile(user) {
   document.querySelector("#profile-username").textContent = `@${profile.username}`;
   document.querySelector(".member-account strong").textContent = `@${profile.username}`;
   document.querySelector(".member-account small").textContent = profile.referral_code;
-  document.querySelector("#referral-count").textContent = String(totalReferrals);
+  document.querySelector("#dashboard-directs").textContent = String(totalReferrals);
+  renderDemoDashboard();
   document.querySelector("#gifts-referral-count").textContent = String(activeReferrals);
   document.querySelector("#milestone-count").textContent = String(activeReferrals);
   document.querySelector("#referrals-total").textContent = String(totalReferrals);
