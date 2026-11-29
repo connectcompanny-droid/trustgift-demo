@@ -63,16 +63,6 @@
             <p class="microcopy">Your name is only visible to you. Other members only see your username.</p>
             <p class="motto">« Together, we achieve more »</p>
           </div>
-          <div class="summary-cards">
-            <div class="summary-card accent">
-              <span class="summary-icon">♙</span>
-              <div><small>GIFTS EARNED</small><strong>0</strong></div>
-            </div>
-            <div class="summary-card">
-              <span class="summary-icon">♧</span>
-              <div><small>REFERRALS</small><strong id="referral-count">0</strong></div>
-            </div>
-          </div>
           <div class="referral-strip">
             <p><strong>Your referral link:</strong> Invite friends with your personal code.</p>
             <div class="copy-link">
@@ -80,6 +70,55 @@
               <button class="button copy-button" type="button">▢&nbsp; Copy</button>
             </div>
           </div>
+        </section>
+
+        <section class="dashboard-overview" aria-labelledby="dashboard-overview-title">
+          <div class="dashboard-overview-heading">
+            <div>
+              <h2 id="dashboard-overview-title">Dashboard</h2>
+              <p>Account activity and demo progress</p>
+            </div>
+            <span class="dashboard-demo-badge">DEMO ONLY · NO REAL PAYMENTS</span>
+          </div>
+          <div class="dashboard-metrics">
+            <article class="dashboard-metric metric-yellow">
+              <span class="dashboard-metric-icon" aria-hidden="true">▦</span>
+              <h3 class="dashboard-metric-label">ACTIVE BOARDS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-active-boards">1</strong>
+              <small class="dashboard-metric-note" id="dashboard-active-boards-note">4 available</small>
+            </article>
+            <article class="dashboard-metric metric-teal">
+              <span class="dashboard-metric-icon" aria-hidden="true">♧</span>
+              <h3 class="dashboard-metric-label">MY DIRECTS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-directs">0</strong>
+              <small class="dashboard-metric-note">Direct network</small>
+            </article>
+            <article class="dashboard-metric metric-red">
+              <span class="dashboard-metric-icon" aria-hidden="true">♡</span>
+              <h3 class="dashboard-metric-label">SIMULATED CONTRIBUTIONS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-contributions">0 demo points</strong>
+              <small class="dashboard-metric-note">Fictional entries only</small>
+            </article>
+            <article class="dashboard-metric metric-blue">
+              <span class="dashboard-metric-icon" aria-hidden="true">▣</span>
+              <h3 class="dashboard-metric-label">AVAILABLE BALANCE</h3>
+              <strong class="dashboard-metric-value dashboard-metric-value-text" id="dashboard-balance">Not configured</strong>
+              <small class="dashboard-metric-note">No cash balance or payouts are available.</small>
+            </article>
+            <article class="dashboard-metric metric-yellow">
+              <span class="dashboard-metric-icon" aria-hidden="true">↗</span>
+              <h3 class="dashboard-metric-label">NEXT BOARD PROGRESS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-next-progress">0/4</strong>
+              <small class="dashboard-metric-note" id="dashboard-next-note">4 more entries to unlock Prata.</small>
+            </article>
+            <article class="dashboard-metric metric-green">
+              <span class="dashboard-metric-icon" aria-hidden="true">◇</span>
+              <h3 class="dashboard-metric-label">SIMULATED CREDITS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-credits">0 demo points</strong>
+              <small class="dashboard-metric-note">Fictional credits only; not account earnings.</small>
+            </article>
+          </div>
+          <p class="dashboard-demo-note">Demo metrics only. Payments, cash balances, and payouts are not configured.</p>
         </section>
 
         <section class="levels-section" id="levels">
