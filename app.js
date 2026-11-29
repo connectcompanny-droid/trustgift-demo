@@ -1,11 +1,11 @@
 const t = (value, parameters) => window.TRUSTGIFT_I18N?.translate(value, parameters) ?? value;
 
 const levels = [
-  { amount: 15, received: 150 },
-  { amount: 60, received: 600 },
-  { amount: 240, received: 2400 },
-  { amount: 960, received: 9600 },
-  { amount: 3840, received: 38400 }
+  { name: "Bronze", amount: 15, received: 150 },
+  { name: "Prata", amount: 60, received: 600 },
+  { name: "Ouro", amount: 240, received: 2400 },
+  { name: "Platinum", amount: 960, received: 9600 },
+  { name: "Palladium", amount: 3840, received: 38400 }
 ];
 
 const grid = document.querySelector("#levels-grid");
@@ -48,8 +48,8 @@ function renderDemoHistory(table) {
         received: formatDemoPoints(event.receivedPoints)
       });
     } else if (event.type === "advance") {
-      message = t("Table {number} unlocked for {user} after 4 entries.", {
-        number: event.tableNumber,
+      message = t("{board} unlocked for {user} after 4 entries.", {
+        board: event.boardName,
         user: event.user
       });
     } else {
@@ -95,7 +95,7 @@ function renderDemoTables() {
       : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
     return `<article class="level-card ${unlocked ? "active-level" : "locked"}">
       <div class="level-meta">
-        <span class="level-label">✧&nbsp; ${t("Table {number}", { number: index + 1 })}</span>
+        <span class="level-label">✧&nbsp; ${level.name}</span>
         ${unlocked ? "" : `<span class="locked-label">♙&nbsp; ${t("LOCKED")}</span>`}
       </div>
       <p class="offer-label">${t("DEMO ENTRY VALUE")}</p>
@@ -134,7 +134,7 @@ function renderDemoBoard(index) {
   grid.innerHTML = `<article class="level-card active-level demo-board-card">
     <div class="demo-board-heading">
       <div>
-        <span class="level-label">✧&nbsp; ${t("Table {number}", { number: index + 1 })}</span>
+        <span class="level-label">✧&nbsp; ${level.name}</span>
         <h3>${t("Structure of 10 cycle places")}</h3>
       </div>
       <button class="button demo-back-button" type="button" data-back-demo-tables>←&nbsp; ${t("Back to tables")}</button>
@@ -193,7 +193,7 @@ function simulateDemoEntry(index) {
     if (!nextTable.centerUser) nextTable.centerUser = table.centerUser;
     table.history.push({
       type: "advance",
-      tableNumber: index + 2,
+      boardName: levels[index + 1].name,
       user: table.centerUser,
       timestamp: Date.now()
     });
