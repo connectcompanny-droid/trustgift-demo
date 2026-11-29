@@ -254,22 +254,16 @@
           </form>
 
           <section class="surface-card profile-section">
-            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>Choose your preferred method for a future provider setup.</p></div>
+            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>Crypto is the only available receiving method.</p></div>
             <div class="profile-method-list" id="profile-method-list"><p class="profile-empty">No payment methods added.</p></div>
             <div class="payment-box profile-payment-box">
-              <div class="payment-tabs profile-payment-tabs" role="tablist" aria-label="Add payment method">
+              <div class="payment-tabs profile-payment-tabs" role="tablist" aria-label="Add crypto method">
                 <button type="button" class="payment-tab profile-payment-tab active" data-profile-method="Crypto">₿&nbsp; Crypto</button>
-                <button type="button" class="payment-tab profile-payment-tab" data-profile-method="Zelle">ϟ&nbsp; Zelle</button>
-                <button type="button" class="payment-tab profile-payment-tab" data-profile-method="Cash App">$&nbsp; Cash App</button>
-                <button type="button" class="payment-tab profile-payment-tab" data-profile-method="MonCash">▣&nbsp; MonCash</button>
-                <button type="button" class="payment-tab profile-payment-tab" data-profile-method="NatCash">▣&nbsp; NatCash</button>
-                <button type="button" class="payment-tab profile-payment-tab" data-profile-method="Pix" hidden>▣&nbsp; Pix</button>
               </div>
               <div class="payment-options" id="profile-payment-options"><p>1. Choose the crypto</p><button class="choice selected" type="button">Tether (USDT)</button><button class="choice" type="button">USD Coin (USDC)</button></div>
-              <div class="payment-detail" id="profile-payment-detail" hidden><p id="profile-payment-label">This saves only a payment-method preference. No Pix key, wallet address, or bank details are collected.</p></div>
-              <div class="profile-payment-actions"><button class="cancel-method" id="cancel-profile-method" type="button" hidden>Cancel</button><button class="button add-method" id="add-profile-method" type="button">＋&nbsp; Add</button></div>
+              <div class="profile-payment-actions"><button class="button add-method" id="add-profile-method" type="button">＋&nbsp; Add</button></div>
             </div>
-            <p class="field-hint">Payment methods remain pending until a provider is configured. Do not enter payment credentials here.</p>
+            <p class="field-hint">Crypto preferences remain pending until a provider is configured. Do not enter wallet addresses or payment credentials here.</p>
           </section>
 
           <form class="surface-card profile-section" id="password-form">
@@ -317,15 +311,10 @@
           <p class="field-hint">Contact details remain private to you and authorized Support agents.</p>
           <hr>
           <h2 class="subheading">How you receive gifts</h2>
-          <p class="section-copy">Select preferred methods for later setup. No account keys or bank details are collected.</p>
+          <p class="section-copy">Crypto is the only available receiving method. Select USDT or USDC for later setup.</p>
           <div class="payment-box" id="payments">
-            <div class="payment-tabs" role="tablist" aria-label="Payment method">
+            <div class="payment-tabs" role="tablist" aria-label="Crypto method">
               <button type="button" class="payment-tab active" data-method="Crypto">₿&nbsp; Crypto</button>
-              <button type="button" class="payment-tab" data-method="Zelle">ϟ&nbsp; Zelle</button>
-              <button type="button" class="payment-tab" data-method="Cash App">$&nbsp; Cash App</button>
-              <button type="button" class="payment-tab" data-method="MonCash">▣&nbsp; MonCash</button>
-              <button type="button" class="payment-tab" data-method="NatCash">▣&nbsp; NatCash</button>
-              <button type="button" class="payment-tab" data-method="Pix" hidden>▣&nbsp; Pix</button>
             </div>
             <div class="payment-options" id="payment-options">
               <p>1. Choose the crypto</p>
@@ -347,9 +336,6 @@
               <label>3. Enter your receiving address
                 <input id="crypto-address" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x...">
               </label>
-            </div>
-            <div class="payment-detail" id="payment-detail" hidden>
-              <p id="payment-label">A secure payment provider must be configured before this method can receive funds.</p>
             </div>
             <button type="button" class="button add-method">＋&nbsp; Add</button>
             <div class="added-methods" id="added-methods"></div>
