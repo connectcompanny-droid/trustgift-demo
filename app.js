@@ -12,6 +12,7 @@ const grid = document.querySelector("#levels-grid");
 const demoTableSimulation = {
   unlockedThrough: 0,
   nextParticipantId: 1,
+  activeBoardIndex: null,
   tables: levels.map((_, index) => ({
     centerUser: index === 0 ? "@examplemember" : "",
     entriesThisCycle: 0,
@@ -64,6 +65,11 @@ function renderDemoHistory(table) {
 }
 
 function renderDemoTables() {
+  if (demoTableSimulation.activeBoardIndex !== null) {
+    renderDemoBoard(demoTableSimulation.activeBoardIndex);
+    return;
+  }
+
   grid.innerHTML = levels.map((level, index) => {
     const table = demoTableSimulation.tables[index];
     const unlocked = index <= demoTableSimulation.unlockedThrough;
@@ -99,9 +105,62 @@ function renderDemoTables() {
         <summary>${t("Simulation history ({count})", { count: table.history.length })}</summary>
         ${renderDemoHistory(table)}
       </details>
-      <button class="button level-action ${unlocked ? "" : "locked-button"}" type="button" data-demo-entry="${index}" ${unlocked ? "" : "disabled"}>${t("Simulate one entry")}</button>
+      <button class="button level-action ${unlocked ? "" : "locked-button"}" type="button" data-open-demo-board="${index}" ${unlocked ? "" : "disabled"}>${unlocked ? t("Open the board →") : t("Locked →")}</button>
     </article>`;
   }).join("");
+}
+
+function renderDemoBoard(index) {
+  const level = levels[index];
+  const table = demoTableSimulation.tables[index];
+  const entryPoints = demoPoints(level.amount);
+  const pointsPerEntry = demoPoints(level.received) / 4;
+  const positions = Array.from({ length: 10 }, (_, positionIndex) => {
+    const participant = table.cycleParticipants[positionIndex];
+    const positionNumber = positionIndex + 1;
+    const centerCredit = positionIndex < 4;
+    const status = participant
+      ? centerCredit
+        ? t("Simulated center credit: {amount}", { amount: formatDemoPoints(pointsPerEntry) })
+        : t("Simulated queue entry")
+      : t("Available");
+    const statusClass = participant ? centerCredit ? "center-credit" : "queue-entry" : "available";
+    return `<li class="demo-board-place ${statusClass}">
+      <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}</strong><span>${t("DEMO ENTRY")} · ${formatDemoPoints(entryPoints)}</span></div>
+      <div class="demo-place-status"><span>${status}</span><strong>${participant ? `<span data-i18n-ignore>${participant}</span>` : ""}</strong></div>
+    </li>`;
+  }).join("");
+
+  grid.innerHTML = `<article class="level-card active-level demo-board-card">
+    <div class="demo-board-heading">
+      <div>
+        <span class="level-label">✧&nbsp; ${t("Table {number}", { number: index + 1 })}</span>
+        <h3>${t("Structure of 10 cycle places")}</h3>
+      </div>
+      <button class="button demo-back-button" type="button" data-back-demo-tables>←&nbsp; ${t("Back to tables")}</button>
+    </div>
+    <section class="demo-join-board">
+      <h4>${t("Join this demo board")}</h4>
+      <p>${t("Add one fictional participant to the next available position. No payment or reservation is made.")}</p>
+      <button class="button level-action" type="button" data-demo-entry="${index}">${t("Simulate one entry")}</button>
+    </section>
+    <section class="demo-beneficiary" aria-label="${t("BENEFICIARY AT THE CENTER")}">
+      <span>${t("BENEFICIARY AT THE CENTER")}</span>
+      <strong data-i18n-ignore>${table.centerUser}</strong>
+      <p>${t("Simulated total for this table")}: ${formatDemoPoints(level.received)}</p>
+    </section>
+    <div class="demo-board-summary" role="status">
+      <span>${t("Cycle progress {count}/10", { count: table.entriesThisCycle })}</span>
+      <span>${t("Received this cycle")}: ${formatDemoPoints(table.centerPoints)}</span>
+      <span>${t("Completed cycles")}: ${table.completedCycles}</span>
+    </div>
+    <p class="demo-board-note">${t("The first 4 entries credit the center and unlock the next table. All names and values here are fictional; no payments are made.")}</p>
+    <ol class="demo-board-places">${positions}</ol>
+    <details class="demo-history">
+      <summary>${t("Simulation history ({count})", { count: table.history.length })}</summary>
+      ${renderDemoHistory(table)}
+    </details>
+  </article>`;
 }
 
 function simulateDemoEntry(index) {
@@ -162,8 +221,22 @@ function simulateDemoEntry(index) {
 }
 
 grid.addEventListener("click", event => {
-  const button = event.target.closest("[data-demo-entry]");
-  if (button) simulateDemoEntry(Number(button.dataset.demoEntry));
+  const openButton = event.target.closest("[data-open-demo-board]");
+  if (openButton) {
+    demoTableSimulation.activeBoardIndex = Number(openButton.dataset.openDemoBoard);
+    renderDemoTables();
+    grid.querySelector("[data-back-demo-tables]")?.focus();
+    return;
+  }
+  if (event.target.closest("[data-back-demo-tables]")) {
+    const previousBoardIndex = demoTableSimulation.activeBoardIndex;
+    demoTableSimulation.activeBoardIndex = null;
+    renderDemoTables();
+    grid.querySelector(`[data-open-demo-board="${previousBoardIndex}"]`)?.focus();
+    return;
+  }
+  const entryButton = event.target.closest("[data-demo-entry]");
+  if (entryButton) simulateDemoEntry(Number(entryButton.dataset.demoEntry));
 });
 document.addEventListener("trustgift-language-change", renderDemoTables);
 renderDemoTables();
