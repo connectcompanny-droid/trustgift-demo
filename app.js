@@ -347,6 +347,7 @@ async function loadProfile(user) {
     supabaseClient.from("member_payment_methods")
       .select("id, method_type, currency, display_label, status, is_default")
       .eq("user_id", user.id)
+      .eq("method_type", "crypto")
       .order("created_at")
   ]);
   if (referralStatsError) throw referralStatsError;
@@ -375,7 +376,6 @@ async function loadProfile(user) {
   document.querySelector("#profile-info-form").elements.username.value = profile.username;
   document.querySelector("#profile-country").value = profile.country;
   document.querySelector("#leaderboard-opt-in").checked = profile.leaderboard_opt_in;
-  updateProfilePixAvailability();
   const contactForm = document.querySelector("#profile-contact-form");
   contactForm.elements.phoneCountry.value = contacts?.phone_country_code ?? "+1";
   contactForm.elements.phone.value = contacts?.phone_number ?? "";
@@ -565,15 +565,10 @@ document.querySelectorAll(".language").forEach(button => button.addEventListener
 
 const paymentTabs = document.querySelectorAll("#payments .payment-tab");
 const paymentOptions = document.querySelector("#payment-options");
-const paymentDetail = document.querySelector("#payment-detail");
-const paymentLabel = document.querySelector("#payment-label");
 const cryptoFields = document.querySelector("#crypto-fields");
 const paymentNetwork = document.querySelector("#payment-network");
 const cryptoAddress = document.querySelector("#crypto-address");
 const networkWarning = document.querySelector("#network-warning");
-const pixTab = document.querySelector('.payment-tab[data-method="Pix"]');
-const countrySelect = document.querySelector("#country-select");
-let selectedPayment = "Crypto";
 let selectedPaymentCurrency = "USDT";
 
 function updateNetworkWarning() {
@@ -584,42 +579,15 @@ function updateNetworkWarning() {
   cryptoAddress.placeholder = paymentNetwork.value === "solana" ? t("Solana address") : "0x...";
 }
 
-function updatePixAvailability() {
-  const isBrazil = countrySelect.value === "Brazil";
-  pixTab.hidden = !isBrazil;
-  if (!isBrazil) {
-    const pixMethods = document.querySelectorAll('.added-method[data-method="pix"]');
-    pixMethods.forEach(method => method.remove());
-    if (selectedPayment === "Pix") {
-      document.querySelector('.payment-tab[data-method="Crypto"]').click();
-    }
-  }
-}
-
 function updatePaymentFields() {
-  const isCrypto = selectedPayment === "Crypto";
-  const isPix = selectedPayment === "Pix";
-  paymentOptions.hidden = !isCrypto;
-  cryptoFields.hidden = !isCrypto;
-  paymentDetail.hidden = isCrypto;
-  if (!isCrypto) cryptoAddress.value = "";
-  paymentLabel.textContent = isPix
-    ? "Pix preference saved as pending setup. No Pix key is collected."
-    : `${selectedPayment} preference saved as pending setup. No account details are collected.`;
-  if (isCrypto) {
-    const selectedChoice = document.querySelector("#payment-options .choice.selected");
-    selectedPaymentCurrency = selectedChoice?.textContent.includes("USDC") ? "USDC" : "USDT";
-    updateNetworkWarning();
-  }
+  const selectedChoice = document.querySelector("#payment-options .choice.selected");
+  selectedPaymentCurrency = selectedChoice?.textContent.includes("USDC") ? "USDC" : "USDT";
+  updateNetworkWarning();
 }
 
-countrySelect.addEventListener("change", updatePixAvailability);
-updatePixAvailability();
 updatePaymentFields();
 
 paymentTabs.forEach(button => button.addEventListener("click", () => {
-  if (button.dataset.method === "Pix" && countrySelect.value !== "Brazil") return;
-  selectedPayment = button.dataset.method;
   paymentTabs.forEach(tab => tab.classList.toggle("active", tab === button));
   updatePaymentFields();
 }));
@@ -1293,14 +1261,8 @@ document.querySelector("#profile-contact-form").addEventListener("submit", async
   }
 });
 
-const profileCountry = document.querySelector("#profile-country");
-const profileMethodTabs = document.querySelectorAll(".profile-payment-tab");
 const profilePaymentOptions = document.querySelector("#profile-payment-options");
-const profilePaymentDetail = document.querySelector("#profile-payment-detail");
-const profilePaymentLabel = document.querySelector("#profile-payment-label");
-const profilePixTab = document.querySelector('.profile-payment-tab[data-profile-method="Pix"]');
 const profileMethods = [];
-let selectedProfileMethod = "Crypto";
 
 function renderProfileMethods() {
   const list = document.querySelector("#profile-method-list");
@@ -1362,32 +1324,7 @@ function renderProfileMethods() {
   });
 }
 
-function updateProfilePixAvailability() {
-  const isBrazil = profileCountry.value === "Brazil";
-  profilePixTab.hidden = !isBrazil;
-  if (!isBrazil && selectedProfileMethod === "Pix") {
-    document.querySelector('.profile-payment-tab[data-profile-method="Crypto"]').click();
-  }
-}
-
-profileCountry.addEventListener("change", updateProfilePixAvailability);
-updateProfilePixAvailability();
 renderProfileMethods();
-
-profileMethodTabs.forEach(button => button.addEventListener("click", () => {
-  const method = button.dataset.profileMethod;
-  if (method === "Pix" && profileCountry.value !== "Brazil") return;
-  selectedProfileMethod = method;
-  profileMethodTabs.forEach(tab => tab.classList.toggle("active", tab === button));
-  const isCrypto = method === "Crypto";
-  const isPix = method === "Pix";
-  profilePaymentOptions.hidden = !isCrypto;
-  profilePaymentDetail.hidden = isCrypto;
-  document.querySelector("#cancel-profile-method").hidden = isCrypto;
-  profilePaymentLabel.textContent = isPix
-    ? "Pix preference only. No Pix key is collected or stored."
-    : `${method} preference only. No account details are collected or stored.`;
-}));
 
 document.querySelectorAll("#profile-payment-options .choice").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll("#profile-payment-options .choice").forEach(choice => choice.classList.toggle("selected", choice === button));
@@ -1398,15 +1335,14 @@ document.querySelector("#add-profile-method").addEventListener("click", async ev
     showToast("Sign in and apply the member-data migration to save a payment preference.");
     return;
   }
-  const methodCodes = { Crypto: "crypto", Zelle: "zelle", "Cash App": "cash_app", MonCash: "moncash", NatCash: "natcash", Pix: "pix" };
-  const currency = selectedProfileMethod === "Crypto"
-    ? (document.querySelector("#profile-payment-options .choice.selected")?.textContent.includes("USDC") ? "USDC" : "USDT")
-    : null;
+  const currency = document.querySelector("#profile-payment-options .choice.selected")?.textContent.includes("USDC")
+    ? "USDC"
+    : "USDT";
   const button = event.currentTarget;
   button.disabled = true;
   try {
     const { error } = await supabaseClient.rpc("add_member_payment_method_preference", {
-      p_method_type: methodCodes[selectedProfileMethod],
+      p_method_type: "crypto",
       p_currency: currency
     });
     if (error) throw error;
@@ -1414,6 +1350,7 @@ document.querySelector("#add-profile-method").addEventListener("click", async ev
       .from("member_payment_methods")
       .select("id, method_type, currency, display_label, status, is_default")
       .eq("user_id", currentUser.id)
+      .eq("method_type", "crypto")
       .order("created_at");
     if (methodsError) throw methodsError;
     profileMethods.splice(0, profileMethods.length, ...(methods ?? []));
@@ -1425,10 +1362,6 @@ document.querySelector("#add-profile-method").addEventListener("click", async ev
   } finally {
     button.disabled = false;
   }
-});
-
-document.querySelector("#cancel-profile-method").addEventListener("click", () => {
-  document.querySelector('.profile-payment-tab[data-profile-method="Crypto"]').click();
 });
 
 document.querySelector("#password-form").addEventListener("submit", async event => {
@@ -1469,29 +1402,25 @@ document.querySelector("#password-form").addEventListener("submit", async event 
 });
 
 document.querySelector("#join-view .add-method").addEventListener("click", () => {
-  const methodCodes = { Crypto: "crypto", Zelle: "zelle", "Cash App": "cash_app", MonCash: "moncash", NatCash: "natcash", Pix: "pix" };
-  const currency = selectedPayment === "Crypto" ? selectedPaymentCurrency : "";
-  const methodCode = methodCodes[selectedPayment];
+  const currency = selectedPaymentCurrency;
+  const methodCode = "crypto";
   if (document.querySelector(`.added-method[data-method="${methodCode}"][data-currency="${currency}"]`)) {
     showToast("That payment preference is already selected.");
     return;
   }
-  let label = selectedPayment;
-  if (selectedPayment === "Crypto") {
-    const address = cryptoAddress.value.trim();
-    if (!address) {
-      showToast("Network and receiving address are required.");
-      cryptoAddress.focus();
-      return;
-    }
-    if (!isValidCryptoAddress(paymentNetwork.value, address)) {
-      showToast(t("Enter a valid {network} receiving address.")
-        .replace("{network}", paymentNetwork.options[paymentNetwork.selectedIndex].textContent));
-      cryptoAddress.focus();
-      return;
-    }
-    label = `Crypto · ${currency} · ${paymentNetwork.options[paymentNetwork.selectedIndex].textContent} · ${address}`;
+  const address = cryptoAddress.value.trim();
+  if (!address) {
+    showToast("Network and receiving address are required.");
+    cryptoAddress.focus();
+    return;
   }
+  if (!isValidCryptoAddress(paymentNetwork.value, address)) {
+    showToast(t("Enter a valid {network} receiving address.")
+      .replace("{network}", paymentNetwork.options[paymentNetwork.selectedIndex].textContent));
+    cryptoAddress.focus();
+    return;
+  }
+  const label = `Crypto · ${currency} · ${paymentNetwork.options[paymentNetwork.selectedIndex].textContent} · ${address}`;
   const row = document.createElement("div");
   row.className = "added-method";
   row.dataset.method = methodCode;
@@ -1504,7 +1433,7 @@ document.querySelector("#join-view .add-method").addEventListener("click", () =>
   remove.addEventListener("click", () => row.remove());
   row.append(text, remove);
   document.querySelector("#added-methods").append(row);
-  if (selectedPayment === "Crypto") cryptoAddress.value = "";
+  cryptoAddress.value = "";
   showToast("Preference added. The address was not sent to Supabase.");
 });
 
