@@ -135,6 +135,10 @@ h1, h2, p { margin-top: 0; }
 .demo-join-board h4 { margin: 0; color: #e7e8eb; font-size: 15px; }
 .demo-join-board p { margin: 0; color: #9aa3b1; font-size: 12px; line-height: 1.5; }
 .demo-join-board .level-action { margin-top: 4px; }
+.plan-payment-address { display: grid; gap: 7px; padding: 11px; border: 1px solid #536e16; border-radius: 13px; background: #08090a; }
+.plan-payment-address > span { color: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.plan-payment-address code { min-width: 0; color: #e7e8eb; font-size: 12px; line-break: anywhere; overflow-wrap: anywhere; user-select: all; }
+.copy-plan-address { width: 100%; margin-top: 2px; }
 .demo-entry-review { display: grid; gap: 13px; padding: 16px; border: 1px solid #536e16; border-radius: 17px; background: linear-gradient(145deg, #12180b, #090a0c 72%); scroll-margin-top: 90px; }
 .demo-entry-review-heading { display: grid; gap: 8px; }
 .demo-entry-badge { width: fit-content; padding: 5px 9px; border: 1px solid #455b17; border-radius: 20px; color: var(--lime); background: #101609; font-size: 9px; font-weight: 800; letter-spacing: .55px; }
