@@ -45,6 +45,7 @@ async function recordPlanActivity(index, eventType, attachment = null) {
     user_id: currentUser.id,
     plan_key: levels[index].key,
     event_type: eventType,
+    entry_status: eventType === "demo_entry" ? "pending" : null,
     attachment_path: attachment?.path ?? null,
     attachment_name: attachment?.name ?? null,
     attachment_mime: attachment?.mime ?? null
@@ -1439,18 +1440,53 @@ async function loadAdminPlanActivity() {
   if (!isTrustGiftAdmin()) return;
   const status = document.querySelector("#admin-plan-activity-status");
   const rows = document.querySelector("#admin-plan-activity-rows");
+  const chart = document.querySelector("#admin-plan-chart");
   const refresh = document.querySelector("#refresh-plan-activity");
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
-      .select("id, user_id, plan_key, event_type, attachment_path, attachment_name, created_at")
+      .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, attachment_path, attachment_name, created_at")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw error;
 
-    const userIds = [...new Set((activities ?? []).map(activity => activity.user_id))];
+    const groups = new Map();
+    const planCounts = new Map(levels.map(level => [level.key, 0]));
+    let pendingCount = 0;
+    let confirmedCount = 0;
+    let fileCount = 0;
+    (activities ?? []).forEach(activity => {
+      const groupKey = `${activity.user_id}:${activity.plan_key}`;
+      let group = groups.get(groupKey);
+      if (!group) {
+        group = {
+          userId: activity.user_id,
+          planKey: activity.plan_key,
+          selectedAt: null,
+          latestActivityAt: activity.created_at,
+          entries: [],
+          files: []
+        };
+        groups.set(groupKey, group);
+      }
+      if (activity.event_type === "plan_selected") {
+        group.selectedAt = group.selectedAt ?? activity.created_at;
+      } else if (activity.event_type === "demo_entry") {
+        group.entries.push(activity);
+        if (activity.entry_status === "confirmed") confirmedCount += 1;
+        else pendingCount += 1;
+      } else if (activity.event_type === "attachment_submitted") {
+        group.files.push(activity);
+        fileCount += 1;
+      }
+    });
+    groups.forEach(group => {
+      planCounts.set(group.planKey, (planCounts.get(group.planKey) ?? 0) + 1);
+    });
+
+    const userIds = [...new Set([...groups.values()].map(group => group.userId))];
     const profilesById = new Map();
     if (userIds.length) {
       const { data: profiles, error: profilesError } = await supabaseClient
@@ -1461,28 +1497,52 @@ async function loadAdminPlanActivity() {
       (profiles ?? []).forEach(profile => profilesById.set(profile.id, profile));
     }
 
-    const rowsWithAttachments = await Promise.all((activities ?? []).map(async activity => {
-      if (!activity.attachment_path) return { activity, attachmentUrl: null };
+    const fileUrls = new Map();
+    await Promise.all([...groups.values()].flatMap(group => group.files.map(async file => {
       const { data, error: signedUrlError } = await supabaseClient.storage
         .from("support-attachments")
-        .createSignedUrl(activity.attachment_path, 600);
+        .createSignedUrl(file.attachment_path, 600);
       if (signedUrlError) throw signedUrlError;
-      return { activity, attachmentUrl: data.signedUrl };
-    }));
+      fileUrls.set(file.id, data.signedUrl);
+    })));
+
+    document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
+    document.querySelector("#admin-plan-pending-count").textContent = String(pendingCount);
+    document.querySelector("#admin-plan-confirmed-count").textContent = String(confirmedCount);
+    document.querySelector("#admin-plan-files-count").textContent = String(fileCount);
+    chart.replaceChildren();
+    const highestPlanCount = Math.max(1, ...planCounts.values());
+    levels.forEach(level => {
+      const count = planCounts.get(level.key) ?? 0;
+      const item = document.createElement("div");
+      item.className = "admin-plan-chart-row";
+      const label = document.createElement("span");
+      label.textContent = level.name;
+      const track = document.createElement("div");
+      track.className = "admin-plan-chart-track";
+      const bar = document.createElement("span");
+      bar.className = "admin-plan-chart-bar";
+      bar.style.width = `${Math.round((count / highestPlanCount) * 100)}%`;
+      track.append(bar);
+      const value = document.createElement("strong");
+      value.textContent = String(count);
+      item.append(label, track, value);
+      chart.append(item);
+    });
 
     rows.replaceChildren();
-    if (!rowsWithAttachments.length) {
+    if (!groups.size) {
       const row = document.createElement("tr");
       const empty = document.createElement("td");
-      empty.colSpan = 5;
+      empty.colSpan = 6;
       empty.className = "leaderboard-empty";
       empty.textContent = t("No plan activity yet.");
       row.append(empty);
       rows.append(row);
     }
 
-    rowsWithAttachments.forEach(({ activity, attachmentUrl }) => {
-      const profile = profilesById.get(activity.user_id);
+    [...groups.values()].forEach(group => {
+      const profile = profilesById.get(group.userId);
       const row = document.createElement("tr");
       const memberCell = document.createElement("td");
       const member = document.createElement("div");
@@ -1493,42 +1553,76 @@ async function loadAdminPlanActivity() {
       const details = document.createElement("small");
       details.textContent = [profile?.username ? `@${profile.username}` : null, profile?.country]
         .filter(Boolean)
-        .join(" · ") || activity.user_id.slice(0, 8);
+        .join(" · ") || group.userId.slice(0, 8);
       member.append(name, details);
       memberCell.append(member);
 
       const planCell = document.createElement("td");
-      planCell.textContent = levels.find(level => level.key === activity.plan_key)?.name ?? activity.plan_key;
+      planCell.textContent = levels.find(level => level.key === group.planKey)?.name ?? group.planKey;
 
-      const activityCell = document.createElement("td");
-      const activityLabels = {
-        plan_selected: "Plan opened",
-        demo_entry: "Demo entry recorded",
-        attachment_submitted: "File submitted"
-      };
-      activityCell.textContent = t(activityLabels[activity.event_type] ?? "Plan activity");
+      const selectedCell = document.createElement("td");
+      selectedCell.textContent = group.selectedAt
+        ? new Date(group.selectedAt).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
+        : t("No plan selected");
 
-      const fileCell = document.createElement("td");
-      if (attachmentUrl) {
-        const fileLink = document.createElement("a");
-        fileLink.className = "admin-plan-file";
-        fileLink.href = attachmentUrl;
-        fileLink.target = "_blank";
-        fileLink.rel = "noopener noreferrer";
-        fileLink.textContent = activity.attachment_name || t("Open attachment");
-        fileCell.append(fileLink);
+      const entriesCell = document.createElement("td");
+      if (!group.entries.length) {
+        entriesCell.textContent = t("No demo entry");
       } else {
-        fileCell.textContent = "—";
+        group.entries.forEach(entry => {
+          const entryRow = document.createElement("div");
+          entryRow.className = "admin-plan-entry";
+          const state = document.createElement("span");
+          const isConfirmed = entry.entry_status === "confirmed";
+          state.className = `admin-plan-entry-state ${isConfirmed ? "confirmed" : "pending"}`;
+          state.textContent = t(isConfirmed ? "Confirmed" : "Pending confirmation");
+          const timestamp = document.createElement("small");
+          timestamp.textContent = new Date(isConfirmed ? entry.confirmed_at : entry.created_at).toLocaleString(
+            window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
+          );
+          entryRow.append(state, timestamp);
+          if (!isConfirmed) {
+            const confirm = document.createElement("button");
+            confirm.type = "button";
+            confirm.className = "button admin-confirm-entry";
+            confirm.dataset.confirmDemoEntry = entry.id;
+            confirm.textContent = t("Confirm demo entry");
+            entryRow.append(confirm);
+          }
+          entriesCell.append(entryRow);
+        });
       }
 
-      const dateCell = document.createElement("td");
-      dateCell.textContent = new Date(activity.created_at).toLocaleString(
+      const filesCell = document.createElement("td");
+      if (!group.files.length) {
+        filesCell.textContent = t("No file");
+      } else {
+        group.files.forEach(file => {
+          const fileRow = document.createElement("div");
+          fileRow.className = "admin-plan-file-row";
+          const fileLink = document.createElement("a");
+          fileLink.className = "admin-plan-file";
+          fileLink.href = fileUrls.get(file.id);
+          fileLink.target = "_blank";
+          fileLink.rel = "noopener noreferrer";
+          fileLink.textContent = file.attachment_name || t("Open attachment");
+          const timestamp = document.createElement("small");
+          timestamp.textContent = new Date(file.created_at).toLocaleString(
+            window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
+          );
+          fileRow.append(fileLink, timestamp);
+          filesCell.append(fileRow);
+        });
+      }
+
+      const latestCell = document.createElement("td");
+      latestCell.textContent = new Date(group.latestActivityAt).toLocaleString(
         window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
       );
-      row.append(memberCell, planCell, activityCell, fileCell, dateCell);
+      row.append(memberCell, planCell, selectedCell, entriesCell, filesCell, latestCell);
       rows.append(row);
     });
-    status.textContent = t("Showing {count} recent records.", { count: rowsWithAttachments.length });
+    status.textContent = t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
   } catch (error) {
     console.error("Could not load plan activity for the administrator.", error);
     status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });
@@ -1539,6 +1633,27 @@ async function loadAdminPlanActivity() {
 
 document.querySelector("#refresh-plan-activity").addEventListener("click", () => {
   loadAdminPlanActivity();
+});
+
+document.querySelector("#admin-plan-activity-rows").addEventListener("click", async event => {
+  const confirmButton = event.target.closest("[data-confirm-demo-entry]");
+  if (!confirmButton || !isTrustGiftAdmin()) return;
+  confirmButton.disabled = true;
+  const status = document.querySelector("#admin-plan-activity-status");
+  status.textContent = t("Confirming demo entry…");
+  try {
+    const { data: confirmed, error } = await supabaseClient.rpc("confirm_demo_plan_entry", {
+      p_activity_id: confirmButton.dataset.confirmDemoEntry
+    });
+    if (error) throw error;
+    if (confirmed !== true) throw new Error(t("This demo entry is no longer pending."));
+    status.textContent = t("Demo entry confirmed.");
+    await loadAdminPlanActivity();
+  } catch (error) {
+    console.error("Could not confirm demo plan entry.", error);
+    status.textContent = t("Could not confirm demo entry: {error}", { error: authErrorMessage(error) });
+    confirmButton.disabled = false;
+  }
 });
 
 async function loadActiveRouteData() {

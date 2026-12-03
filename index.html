@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Member area</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
   </head>
   <body>
     <header class="site-header">
@@ -251,14 +251,26 @@
           <section class="surface-card admin-invitations">
             <div class="profile-section-title">
               <h2>Members and plan activity</h2>
-              <p>Review signed-in members who opened a plan, made a demo entry, or sent a file. This is activity tracking only; it does not confirm payments.</p>
+              <p>CRM view of signed-in members, selected boards, demo entries, and files. Confirming an entry changes its demo status only; it does not verify or process a payment.</p>
             </div>
             <button class="button" id="refresh-plan-activity" type="button">Refresh activity</button>
             <p class="auth-status" id="admin-plan-activity-status" role="status"></p>
+            <div class="admin-plan-metrics">
+              <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">0</strong></article>
+              <article class="admin-plan-metric"><span>PENDING ENTRIES</span><strong id="admin-plan-pending-count">0</strong></article>
+              <article class="admin-plan-metric"><span>CONFIRMED DEMO ENTRIES</span><strong id="admin-plan-confirmed-count">0</strong></article>
+              <article class="admin-plan-metric"><span>FILES RECEIVED</span><strong id="admin-plan-files-count">0</strong></article>
+            </div>
+            <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
+              <div class="admin-plan-chart-heading">
+                <div><h3 id="admin-plan-chart-title">Members by board</h3><p>Signed-in member activity by selected board</p></div>
+              </div>
+              <div class="admin-plan-chart" id="admin-plan-chart" role="img" aria-label="Member activity by board"></div>
+            </section>
             <div class="admin-plan-activity-scroll">
               <table class="leaderboard-table">
-                <thead><tr><th>MEMBER</th><th>PLAN</th><th>ACTIVITY</th><th>FILE</th><th>DATE</th></tr></thead>
-                <tbody id="admin-plan-activity-rows"><tr><td colspan="5" class="leaderboard-empty">Load member activity.</td></tr></tbody>
+                <thead><tr><th>MEMBER</th><th>BOARD</th><th>SELECTED</th><th>DEMO ENTRIES</th><th>FILES</th><th>LATEST ACTIVITY</th></tr></thead>
+                <tbody id="admin-plan-activity-rows"><tr><td colspan="6" class="leaderboard-empty">Load member activity.</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -504,8 +516,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=7"></script>
+    <script src="translations.js?v=8"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=member-plan-activity-10"></script>
+    <script src="app.js?v=admin-crm-11"></script>
   </body>
 </html>
