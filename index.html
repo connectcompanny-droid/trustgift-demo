@@ -23,7 +23,7 @@
         <a class="dashboard-only" href="#dashboard">▦&nbsp; Dashboard</a>
         <a class="dashboard-only" href="#gifts">♙&nbsp; Gifts</a>
         <a class="dashboard-only" href="#referrals">♧&nbsp; Referrals</a>
-        <a class="dashboard-only" href="#support">◎&nbsp; Support</a>
+        <a href="#support">◎&nbsp; Support</a>
         <a class="support-agent-only" id="support-admin-link" href="#support-admin" hidden>▤&nbsp; Support inbox</a>
         <a class="admin-only" id="admin-tools-link" href="#admin-tools" hidden>⚙&nbsp; Admin</a>
         <a class="dashboard-only" href="#profile">♙&nbsp; Profile</a>
@@ -200,10 +200,14 @@
 
       <section id="support-view" class="view page-view" hidden>
         <div class="support-page">
+          <div class="page-title support-page-title">
+            <span class="page-icon">◎</span>
+            <div><h1>Support</h1><p>Talk privately with the support team and attach photos or documents.</p></div>
+          </div>
           <section class="surface-card support-chat">
             <div class="chat-messages" id="chat-messages"><p>No messages yet. Ask your question: reservation, payment, dispute, account…</p></div>
             <div class="chat-compose">
-              <label class="attach-button" for="support-attachment" aria-label="Attach file">⌕</label>
+              <label class="attach-button" for="support-attachment" aria-label="Attach photo or document" title="Attach photo or document">📎</label>
               <input id="support-attachment" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
               <textarea id="support-message" rows="2" maxlength="2000" placeholder="Your message to Support... (Ctrl + Enter to send)"></textarea>
               <button class="send-message" id="send-support-message" type="button" aria-label="Send message" disabled>➤</button>
@@ -236,6 +240,14 @@
       <section id="admin-tools-view" class="view page-view" hidden>
         <div class="admin-tools">
           <div class="page-title"><span class="page-icon">⚙</span><div><h1>Administrator</h1><p>Invite support staff securely</p></div></div>
+          <section class="surface-card admin-invitations">
+            <div class="profile-section-title"><h2>Support inbox</h2><p>View and reply to member support requests.</p></div>
+            <div class="support-admin-summary">
+              <strong id="admin-support-open-count">0 open requests</strong>
+              <a class="button" href="#support-admin">Open support inbox</a>
+            </div>
+            <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
+          </section>
           <section class="surface-card admin-invitations">
             <div class="profile-section-title"><h2>Support invitations</h2><p>Only the project owner can grant administrator access. This panel creates support-agent invitations only.</p></div>
             <form id="support-invitation-form">

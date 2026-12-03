@@ -159,6 +159,21 @@ function renderDemoTables() {
   renderDemoDashboard();
 }
 
+function renderPlanAttachment(index) {
+  return `<div class="plan-proof-card">
+    <div>
+      <strong>${t("Attach a file for Support")}</strong>
+      <p>${t("Add a photo or PDF up to 8 MB. It will be sent privately to Support with this plan name. This demo does not confirm payments or reserve places.")}</p>
+    </div>
+    <label class="button plan-proof-select" for="plan-proof-file-${index}">${t("Add a file")}
+      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
+    </label>
+    <small data-plan-proof-name>${t("No file selected.")}</small>
+    <button class="button level-action" type="button" data-send-plan-attachment="${index}" disabled>${t("Send file to Support")}</button>
+    <p class="plan-proof-status" data-plan-proof-status role="status"></p>
+  </div>`;
+}
+
 function renderDemoEntryReview(index) {
   const level = levels[index];
   const table = demoTableSimulation.tables[index];
@@ -182,6 +197,7 @@ function renderDemoEntryReview(index) {
       <code data-i18n-ignore>${planPaymentAddress}</code>
       <button class="button copy-plan-address" type="button" data-copy-plan-address="${planPaymentAddress}">${t("Copy address")}</button>
     </div>
+    ${renderPlanAttachment(index)}
     <div class="demo-entry-review-positions">
       <h5>${t("Next available positions")}</h5>
       <ul>${positions}</ul>
@@ -234,6 +250,7 @@ function renderDemoBoard(index) {
         <code data-i18n-ignore>${planPaymentAddress}</code>
         <button class="button copy-plan-address" type="button" data-copy-plan-address="${planPaymentAddress}">${t("Copy address")}</button>
       </div>
+      ${renderPlanAttachment(index)}
       <button class="button level-action" type="button" data-demo-entry="${index}">${t("Simulate simultaneous entry")}</button>
     </section>`;
 
@@ -329,6 +346,11 @@ function simulateDemoEntry(index) {
 }
 
 grid.addEventListener("click", event => {
+  const sendPlanAttachmentButton = event.target.closest("[data-send-plan-attachment]");
+  if (sendPlanAttachmentButton) {
+    submitPlanAttachment(Number(sendPlanAttachmentButton.dataset.sendPlanAttachment), sendPlanAttachmentButton);
+    return;
+  }
   const copyAddressButton = event.target.closest("[data-copy-plan-address]");
   if (copyAddressButton) {
     const address = copyAddressButton.dataset.copyPlanAddress;
@@ -375,6 +397,23 @@ grid.addEventListener("click", event => {
     grid.querySelector(".demo-entry-review")?.focus();
   }
 });
+grid.addEventListener("change", event => {
+  const fileInput = event.target.closest("[data-plan-proof-file]");
+  if (!fileInput) return;
+  const proofCard = fileInput.closest(".plan-proof-card");
+  const status = proofCard.querySelector("[data-plan-proof-status]");
+  const selectedFile = fileInput.files[0];
+  if (selectedFile && (!acceptedAttachmentTypes.includes(selectedFile.type) || selectedFile.size > 8 * 1024 * 1024)) {
+    fileInput.value = "";
+    proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
+    proofCard.querySelector("[data-send-plan-attachment]").disabled = true;
+    status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    return;
+  }
+  proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
+  proofCard.querySelector("[data-send-plan-attachment]").disabled = !selectedFile;
+  status.textContent = "";
+});
 document.addEventListener("trustgift-language-change", renderDemoTables);
 renderDemoTables();
 
@@ -419,6 +458,9 @@ let selectedSupportThreadId = null;
 let selectedAdminThreadId = null;
 let selectedAdminThreadStatus = null;
 let supportThreadsCache = [];
+let supportProfilesCache = new Map();
+let supportInboxChannel = null;
+let supportInboxTimer = null;
 
 function isSupportAgent() {
   return currentUser?.app_metadata?.support_agent === true;
@@ -426,6 +468,10 @@ function isSupportAgent() {
 
 function isTrustGiftAdmin() {
   return currentUser?.app_metadata?.trustgift_admin === true;
+}
+
+function canManageSupportInbox() {
+  return isSupportAgent() || isTrustGiftAdmin();
 }
 
 function showToast(message) {
@@ -438,7 +484,8 @@ function showToast(message) {
 function renderRoute() {
   const requestedRoute = location.hash.slice(1) || "dashboard";
   let route = Object.hasOwn(pageViews, requestedRoute) ? requestedRoute : "dashboard";
-  if (route === "support-admin" && !isSupportAgent()) route = "support";
+  if (route !== "support-admin") stopSupportInboxUpdates();
+  if (route === "support-admin" && !canManageSupportInbox()) route = "support";
   if (route === "admin-tools" && !isTrustGiftAdmin()) route = "dashboard";
   const isJoin = route === "join";
   const isSignin = route === "signin";
@@ -451,7 +498,7 @@ function renderRoute() {
   body.classList.toggle("authenticated", Boolean(currentUser));
   body.classList.toggle("support-agent", isSupportAgent());
   body.classList.toggle("trustgift-admin", isTrustGiftAdmin());
-  document.querySelector("#support-admin-link").hidden = !isSupportAgent();
+  document.querySelector("#support-admin-link").hidden = !canManageSupportInbox();
   document.querySelector("#admin-tools-link").hidden = !isTrustGiftAdmin();
   document.querySelector("#support-invite-notice").hidden = !(isJoin && pendingSupportInviteToken);
   const titles = {
@@ -534,6 +581,8 @@ function setSignedOutView() {
   selectedAdminThreadId = null;
   selectedAdminThreadStatus = null;
   supportThreadsCache = [];
+  supportProfilesCache = new Map();
+  stopSupportInboxUpdates();
   profileMethods.length = 0;
   renderProfileMethods();
 }
@@ -977,6 +1026,61 @@ async function ensureSupportThread() {
   return created.id;
 }
 
+async function submitPlanAttachment(index, button) {
+  const proofCard = button.closest(".plan-proof-card");
+  const fileInput = proofCard?.querySelector("[data-plan-proof-file]");
+  const status = proofCard?.querySelector("[data-plan-proof-status]");
+  const file = fileInput?.files[0];
+  if (!file || !levels[index]) return;
+  if (!currentUser) {
+    showToast(t("Sign in before sending an attachment to Support."));
+    location.hash = "#signin";
+    return;
+  }
+  if (!supabaseClient || !schemaReady) {
+    status.textContent = t("Support is unavailable until the database is configured.");
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = t("Sending attachment securely…");
+  let uploadedPath = null;
+  try {
+    const threadId = await ensureSupportThread();
+    const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
+    uploadedPath = `${currentUser.id}/${threadId}/${crypto.randomUUID()}-${safeName}`;
+    const { error: uploadError } = await supabaseClient.storage
+      .from("support-attachments")
+      .upload(uploadedPath, file, { contentType: file.type, upsert: false });
+    if (uploadError) throw uploadError;
+
+    const { error } = await supabaseClient.from("support_messages").insert({
+      thread_id: threadId,
+      sender_id: currentUser.id,
+      body: t("Attachment sent from the {plan} demo plan (demo value: {amount}). This is not a payment confirmation.", {
+        plan: levels[index].name,
+        amount: formatDemoPoints(levels[index].amount)
+      }),
+      attachment_path: uploadedPath,
+      attachment_name: file.name,
+      attachment_mime: file.type
+    });
+    if (error) throw error;
+    fileInput.value = "";
+    proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
+    status.textContent = t("Attachment sent to Support. No payment was processed.");
+  } catch (error) {
+    if (uploadedPath) {
+      const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
+      if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
+    }
+    console.error("Could not send plan attachment to Support.", error);
+    status.textContent = t("Could not send attachment: {error}", { error: authErrorMessage(error) });
+  } finally {
+    button.disabled = !fileInput.files[0];
+  }
+}
+
 async function submitSupportMessage() {
   const message = supportMessage.value.trim();
   const file = supportAttachment.files[0];
@@ -1130,7 +1234,12 @@ function renderSupportThreadList(threads) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `support-thread-choice${thread.id === selectedAdminThreadId ? " active" : ""}`;
-    button.textContent = `${thread.user_id.slice(0, 8)} · ${thread.status}`;
+    const memberName = supportProfilesCache.get(thread.user_id);
+    const member = document.createElement("strong");
+    member.textContent = memberName ? `@${memberName}` : `Member ${thread.user_id.slice(0, 8)}`;
+    const meta = document.createElement("small");
+    meta.textContent = `${thread.status} · ${new Date(thread.updated_at).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)}`;
+    button.append(member, meta);
     button.addEventListener("click", () => loadAdminThread(thread).catch(error => {
       console.error("Could not load support conversation.", error);
       showToast(`Could not load conversation: ${authErrorMessage(error)}`);
@@ -1142,7 +1251,8 @@ function renderSupportThreadList(threads) {
 async function loadAdminThread(thread) {
   selectedAdminThreadId = thread.id;
   selectedAdminThreadStatus = thread.status;
-  document.querySelector("#admin-thread-title").textContent = `Member ${thread.user_id}`;
+  const memberName = supportProfilesCache.get(thread.user_id);
+  document.querySelector("#admin-thread-title").textContent = memberName ? `@${memberName}` : `Member ${thread.user_id}`;
   document.querySelector("#admin-support-reply").disabled = thread.status === "closed";
   document.querySelector("#send-support-reply").disabled = thread.status === "closed";
   document.querySelector("#close-support-thread").disabled = thread.status === "closed";
@@ -1161,13 +1271,22 @@ async function loadAdminThread(thread) {
 }
 
 async function loadSupportInbox() {
-  if (!isSupportAgent()) return;
+  if (!canManageSupportInbox()) return;
   const { data: threads, error } = await supabaseClient
     .from("support_threads")
     .select("id, user_id, status, created_at, updated_at")
     .order("updated_at", { ascending: false })
     .limit(100);
   if (error) throw error;
+  const userIds = [...new Set((threads ?? []).map(thread => thread.user_id))];
+  supportProfilesCache = new Map();
+  if (userIds.length) {
+    const { data: profiles } = await supabaseClient
+      .from("profiles")
+      .select("id, username")
+      .in("id", userIds);
+    (profiles ?? []).forEach(profile => supportProfilesCache.set(profile.id, profile.username));
+  }
   supportThreadsCache = (threads ?? []).sort((first, second) => {
     if ((first.status === "closed") !== (second.status === "closed")) return first.status === "closed" ? 1 : -1;
     return new Date(second.updated_at).getTime() - new Date(first.updated_at).getTime();
@@ -1187,13 +1306,47 @@ async function loadSupportInbox() {
   }
 }
 
+function stopSupportInboxUpdates() {
+  if (supportInboxTimer) {
+    window.clearInterval(supportInboxTimer);
+    supportInboxTimer = null;
+  }
+  if (supportInboxChannel && supabaseClient?.removeChannel) {
+    supabaseClient.removeChannel(supportInboxChannel);
+    supportInboxChannel = null;
+  }
+}
+
+function startSupportInboxUpdates() {
+  stopSupportInboxUpdates();
+  if (!supabaseClient || !canManageSupportInbox()) return;
+  supportInboxTimer = window.setInterval(() => {
+    if (location.hash.slice(1) === "support-admin") {
+      loadSupportInbox().catch(error => {
+        console.error("Could not refresh support inbox.", error);
+      });
+    }
+  }, 15000);
+  if (supabaseClient.channel) {
+    supportInboxChannel = supabaseClient
+      .channel("support-inbox-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "support_threads" }, () => {
+        loadSupportInbox().catch(error => console.error("Could not refresh live support inbox.", error));
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "support_messages" }, () => {
+        loadSupportInbox().catch(error => console.error("Could not refresh live support messages.", error));
+      })
+      .subscribe();
+  }
+}
+
 document.querySelector("#admin-support-reply").addEventListener("input", event => {
   document.querySelector("#send-support-reply").disabled = event.currentTarget.value.trim().length === 0;
 });
 
 document.querySelector("#send-support-reply").addEventListener("click", async event => {
   const bodyText = document.querySelector("#admin-support-reply").value.trim();
-  if (!selectedAdminThreadId || !bodyText || !isSupportAgent() || selectedAdminThreadStatus === "closed") return;
+  if (!selectedAdminThreadId || !bodyText || !canManageSupportInbox() || selectedAdminThreadStatus === "closed") return;
   event.currentTarget.disabled = true;
   try {
     const { error } = await supabaseClient.from("support_messages").insert({
@@ -1212,7 +1365,7 @@ document.querySelector("#send-support-reply").addEventListener("click", async ev
 });
 
 document.querySelector("#close-support-thread").addEventListener("click", async event => {
-  if (!selectedAdminThreadId || !isSupportAgent()) return;
+  if (!selectedAdminThreadId || !canManageSupportInbox()) return;
   event.currentTarget.disabled = true;
   try {
     const { error } = await supabaseClient
@@ -1229,6 +1382,26 @@ document.querySelector("#close-support-thread").addEventListener("click", async 
   }
 });
 
+async function loadAdminSupportSummary() {
+  const status = document.querySelector("#admin-support-inbox-status");
+  const count = document.querySelector("#admin-support-open-count");
+  if (!canManageSupportInbox()) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from("support_threads")
+      .select("id, status")
+      .in("status", ["open", "waiting"])
+      .limit(100);
+    if (error) throw error;
+    const openCount = data?.length ?? 0;
+    count.textContent = `${openCount} open ${openCount === 1 ? "request" : "requests"}`;
+    status.textContent = "";
+  } catch (error) {
+    console.error("Could not load support inbox summary.", error);
+    status.textContent = `Could not load support requests: ${authErrorMessage(error)}`;
+  }
+}
+
 async function loadActiveRouteData() {
   if (!supabaseClient || !schemaReady) return;
   const route = location.hash.slice(1);
@@ -1236,10 +1409,12 @@ async function loadActiveRouteData() {
     await loadLeaderboard();
   } else if (route === "support" && currentUser) {
     await loadSupportThread();
-  } else if (route === "support-admin" && isSupportAgent()) {
+  } else if (route === "support-admin" && canManageSupportInbox()) {
+    startSupportInboxUpdates();
     await loadSupportInbox();
   } else if (route === "admin-tools" && isTrustGiftAdmin()) {
     await loadSupportAccess();
+    await loadAdminSupportSummary();
   }
 }
 
