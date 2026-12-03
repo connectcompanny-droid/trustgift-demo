@@ -23,9 +23,9 @@ no payment is collected, and no payout or level-queue rules are active.
    the browser's current origin. Never put a `service_role` or secret key in
    frontend code.
 4. In Supabase Authentication → URL Configuration, allow
-   `https://connectcompanny-droid.github.io/trustgift-demo/**` as a redirect URL
+   `https://trustgift.shop/**` as a redirect URL
    and set the Site URL to
-   `https://connectcompanny-droid.github.io/trustgift-demo/`.
+   `https://trustgift.shop/`.
 5. In Authentication → Providers → Email, choose whether email confirmation
    is required. With confirmation enabled, referrals count as active only once
    the referred member confirms their address.

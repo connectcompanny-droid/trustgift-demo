@@ -1,10 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const allowedOrigin = "https://connectcompanny-droid.github.io";
+const allowedOrigins = [
+  "https://trustgift.shop",
+  "https://www.trustgift.shop",
+  "https://connectcompanny-droid.github.io"
+];
+
+function isAllowedOrigin(origin: string | null): origin is string {
+  return origin !== null && allowedOrigins.includes(origin);
+}
 
 function corsHeaders(origin: string | null) {
   return {
-    ...(origin === allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
+    ...(isAllowedOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     Vary: "Origin"
@@ -44,13 +52,13 @@ Deno.serve(async request => {
   const origin = request.headers.get("origin");
 
   if (request.method === "OPTIONS") {
-    if (origin && origin !== allowedOrigin) return new Response(null, { status: 403 });
+    if (origin && !isAllowedOrigin(origin)) return new Response(null, { status: 403 });
     return new Response("ok", { headers: corsHeaders(origin) });
   }
   if (request.method !== "POST") {
     return jsonResponse({ error: "Use POST for this endpoint." }, 405, origin);
   }
-  if (origin && origin !== allowedOrigin) {
+  if (origin && !isAllowedOrigin(origin)) {
     return jsonResponse({ error: "This site is not allowed to use this endpoint." }, 403, origin);
   }
 
