@@ -1,0 +1,16 @@
+# Estado local da CLI do Supabase (guarda a referência do projeto vinculado)
+supabase/.temp/
+
+# Saída de sessão do Playwright MCP
+.playwright-mcp/
+
+# Dependências, caso alguma ferramenta instale aqui
+node_modules/
+
+# Segredos nunca entram no repositório: este site é público e estático
+.env
+.env.*
+
+# Ruído de sistema operacional
+.DS_Store
+Thumbs.db
