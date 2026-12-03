@@ -53,6 +53,21 @@ async function recordPlanActivity(index, eventType, attachment = null) {
   if (error) throw error;
 }
 
+async function ensurePendingPlanEntry(index) {
+  if (!currentUser || !schemaReady) return false;
+  const { data: pendingEntries, error } = await supabaseClient
+    .from("plan_activity_events")
+    .select("id")
+    .eq("user_id", currentUser.id)
+    .eq("plan_key", levels[index].key)
+    .eq("event_type", "demo_entry")
+    .eq("entry_status", "pending")
+    .limit(1);
+  if (error) throw error;
+  if (!pendingEntries?.length) await recordPlanActivity(index, "demo_entry");
+  return true;
+}
+
 function renderDemoHistory(table) {
   if (!table.history.length) return `<p class="empty-copy">${t("No simulated entries yet.")}</p>`;
   return `<ol class="demo-history-list">${[...table.history].reverse().map(event => {
@@ -300,7 +315,7 @@ function renderDemoBoard(index) {
 async function simulateDemoEntry(index) {
   const table = demoTableSimulation.tables[index];
   if (!table || index > demoTableSimulation.unlockedThrough) return;
-  await recordPlanActivity(index, "demo_entry");
+  await ensurePendingPlanEntry(index);
   demoTableSimulation.pendingEntryIndex = null;
 
   const level = levels[index];
@@ -1071,6 +1086,7 @@ async function submitPlanAttachment(index, button) {
   status.textContent = t("Sending attachment securely…");
   let uploadedPath = null;
   let activityRecorded = false;
+  let entryRequestReady = false;
   try {
     const threadId = await ensureSupportThread();
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
@@ -1086,6 +1102,7 @@ async function submitPlanAttachment(index, button) {
       mime: file.type
     });
     activityRecorded = true;
+    entryRequestReady = await ensurePendingPlanEntry(index);
     const { error } = await supabaseClient.from("support_messages").insert({
       thread_id: threadId,
       sender_id: currentUser.id,
@@ -1100,7 +1117,7 @@ async function submitPlanAttachment(index, button) {
     if (error) throw error;
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-    status.textContent = t("Attachment sent to Support. No payment was processed.");
+    status.textContent = t("File sent. Your entry request is awaiting admin acceptance. This demo does not process payments.");
   } catch (error) {
     if (uploadedPath && !activityRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
@@ -1108,7 +1125,9 @@ async function submitPlanAttachment(index, button) {
     }
     console.error("Could not send plan attachment to Support.", error);
     status.textContent = activityRecorded
-      ? t("File saved in the admin area, but could not appear in Support: {error}", { error: authErrorMessage(error) })
+      ? entryRequestReady
+        ? t("File saved in the admin area, but could not appear in Support: {error}", { error: authErrorMessage(error) })
+        : t("File saved, but could not create an entry request: {error}", { error: authErrorMessage(error) })
       : t("Could not send attachment: {error}", { error: authErrorMessage(error) });
   } finally {
     button.disabled = !fileInput.files[0];
@@ -1574,19 +1593,20 @@ async function loadAdminPlanActivity() {
           entryRow.className = "admin-plan-entry";
           const state = document.createElement("span");
           const isConfirmed = entry.entry_status === "confirmed";
+          const hasSubmittedFile = group.files.length > 0;
           state.className = `admin-plan-entry-state ${isConfirmed ? "confirmed" : "pending"}`;
-          state.textContent = t(isConfirmed ? "Confirmed" : "Pending confirmation");
+          state.textContent = t(isConfirmed ? "Accepted" : hasSubmittedFile ? "Pending acceptance" : "Waiting for file");
           const timestamp = document.createElement("small");
           timestamp.textContent = new Date(isConfirmed ? entry.confirmed_at : entry.created_at).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
           entryRow.append(state, timestamp);
-          if (!isConfirmed) {
+          if (!isConfirmed && hasSubmittedFile) {
             const confirm = document.createElement("button");
             confirm.type = "button";
             confirm.className = "button admin-confirm-entry";
             confirm.dataset.confirmDemoEntry = entry.id;
-            confirm.textContent = t("Confirm demo entry");
+            confirm.textContent = t("Accept entry");
             entryRow.append(confirm);
           }
           entriesCell.append(entryRow);
@@ -1640,18 +1660,18 @@ document.querySelector("#admin-plan-activity-rows").addEventListener("click", as
   if (!confirmButton || !isTrustGiftAdmin()) return;
   confirmButton.disabled = true;
   const status = document.querySelector("#admin-plan-activity-status");
-  status.textContent = t("Confirming demo entry…");
+  status.textContent = t("Accepting entry…");
   try {
     const { data: confirmed, error } = await supabaseClient.rpc("confirm_demo_plan_entry", {
       p_activity_id: confirmButton.dataset.confirmDemoEntry
     });
     if (error) throw error;
-    if (confirmed !== true) throw new Error(t("This demo entry is no longer pending."));
-    status.textContent = t("Demo entry confirmed.");
+    if (confirmed !== true) throw new Error(t("This entry is not pending or has no file for this board."));
+    status.textContent = t("Entry accepted. This is a demo status only.");
     await loadAdminPlanActivity();
   } catch (error) {
-    console.error("Could not confirm demo plan entry.", error);
-    status.textContent = t("Could not confirm demo entry: {error}", { error: authErrorMessage(error) });
+    console.error("Could not accept demo plan entry.", error);
+    status.textContent = t("Could not accept entry: {error}", { error: authErrorMessage(error) });
     confirmButton.disabled = false;
   }
 });

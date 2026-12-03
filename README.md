@@ -16,6 +16,7 @@ no payment is collected, and no payout or level-queue rules are active.
    - [`supabase/migrations/20261202204300_support_admin_inbox.sql`](./supabase/migrations/20261202204300_support_admin_inbox.sql)
    - [`supabase/migrations/20261202212400_plan_activity_admin.sql`](./supabase/migrations/20261202212400_plan_activity_admin.sql)
    - [`supabase/migrations/20261202214500_confirm_demo_plan_entries.sql`](./supabase/migrations/20261202214500_confirm_demo_plan_entries.sql)
+   - [`supabase/migrations/20261202214600_accept_demo_entries_after_file.sql`](./supabase/migrations/20261202214600_accept_demo_entries_after_file.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
