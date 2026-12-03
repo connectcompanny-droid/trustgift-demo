@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Member area</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=10">
   </head>
   <body>
     <header class="site-header">
@@ -247,6 +247,20 @@
               <a class="button" href="#support-admin">Open support inbox</a>
             </div>
             <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
+          </section>
+          <section class="surface-card admin-invitations">
+            <div class="profile-section-title">
+              <h2>Members and plan activity</h2>
+              <p>Review signed-in members who opened a plan, made a demo entry, or sent a file. This is activity tracking only; it does not confirm payments.</p>
+            </div>
+            <button class="button" id="refresh-plan-activity" type="button">Refresh activity</button>
+            <p class="auth-status" id="admin-plan-activity-status" role="status"></p>
+            <div class="admin-plan-activity-scroll">
+              <table class="leaderboard-table">
+                <thead><tr><th>MEMBER</th><th>PLAN</th><th>ACTIVITY</th><th>FILE</th><th>DATE</th></tr></thead>
+                <tbody id="admin-plan-activity-rows"><tr><td colspan="5" class="leaderboard-empty">Load member activity.</td></tr></tbody>
+              </table>
+            </div>
           </section>
           <section class="surface-card admin-invitations">
             <div class="profile-section-title"><h2>Support invitations</h2><p>Only the project owner can grant administrator access. This panel creates support-agent invitations only.</p></div>
@@ -490,8 +504,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=6"></script>
+    <script src="translations.js?v=7"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=plan-attachments-9"></script>
+    <script src="app.js?v=member-plan-activity-10"></script>
   </body>
 </html>

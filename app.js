@@ -1,11 +1,11 @@
 const t = (value, parameters) => window.TRUSTGIFT_I18N?.translate(value, parameters) ?? value;
 
 const levels = [
-  { name: "Bronze", amount: 15, received: 150 },
-  { name: "Prata", amount: 60, received: 600 },
-  { name: "Ouro", amount: 240, received: 2400 },
-  { name: "Platinum", amount: 960, received: 9600 },
-  { name: "Palladium", amount: 3840, received: 38400 }
+  { key: "bronze", name: "Bronze", amount: 15, received: 150 },
+  { key: "silver", name: "Prata", amount: 60, received: 600 },
+  { key: "gold", name: "Ouro", amount: 240, received: 2400 },
+  { key: "platinum", name: "Platinum", amount: 960, received: 9600 },
+  { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
 const planPaymentAddress = "0xeb19059D61092F21F87f3034a32dbE3E5f1Af961";
 const demoNumberCount = 3;
@@ -37,6 +37,19 @@ function formatDemoPoints(value) {
 function formatDemoTimestamp(timestamp) {
   const locale = window.TRUSTGIFT_I18N?.getLocale() ?? "en-US";
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(timestamp);
+}
+
+async function recordPlanActivity(index, eventType, attachment = null) {
+  if (!currentUser || !schemaReady) return;
+  const { error } = await supabaseClient.from("plan_activity_events").insert({
+    user_id: currentUser.id,
+    plan_key: levels[index].key,
+    event_type: eventType,
+    attachment_path: attachment?.path ?? null,
+    attachment_name: attachment?.name ?? null,
+    attachment_mime: attachment?.mime ?? null
+  });
+  if (error) throw error;
 }
 
 function renderDemoHistory(table) {
@@ -283,9 +296,10 @@ function renderDemoBoard(index) {
   </article>`;
 }
 
-function simulateDemoEntry(index) {
+async function simulateDemoEntry(index) {
   const table = demoTableSimulation.tables[index];
   if (!table || index > demoTableSimulation.unlockedThrough) return;
+  await recordPlanActivity(index, "demo_entry");
   demoTableSimulation.pendingEntryIndex = null;
 
   const level = levels[index];
@@ -361,7 +375,12 @@ grid.addEventListener("click", event => {
   }
   const openButton = event.target.closest("[data-open-demo-board]");
   if (openButton) {
-    demoTableSimulation.activeBoardIndex = Number(openButton.dataset.openDemoBoard);
+    const index = Number(openButton.dataset.openDemoBoard);
+    demoTableSimulation.activeBoardIndex = index;
+    recordPlanActivity(index, "plan_selected").catch(error => {
+      console.error("Could not record selected plan.", error);
+      showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
+    });
     renderDemoTables();
     grid.querySelector("[data-back-demo-tables]")?.focus();
     return;
@@ -378,7 +397,12 @@ grid.addEventListener("click", event => {
   if (confirmButton) {
     const index = Number(confirmButton.dataset.confirmDemoEntry);
     if (demoTableSimulation.pendingEntryIndex !== index) return;
-    simulateDemoEntry(index);
+    confirmButton.disabled = true;
+    simulateDemoEntry(index).catch(error => {
+      console.error("Could not record plan entry.", error);
+      showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
+      confirmButton.disabled = false;
+    });
     return;
   }
   if (event.target.closest("[data-cancel-demo-entry]")) {
@@ -1045,6 +1069,7 @@ async function submitPlanAttachment(index, button) {
   button.disabled = true;
   status.textContent = t("Sending attachment securely…");
   let uploadedPath = null;
+  let activityRecorded = false;
   try {
     const threadId = await ensureSupportThread();
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
@@ -1054,6 +1079,12 @@ async function submitPlanAttachment(index, button) {
       .upload(uploadedPath, file, { contentType: file.type, upsert: false });
     if (uploadError) throw uploadError;
 
+    await recordPlanActivity(index, "attachment_submitted", {
+      path: uploadedPath,
+      name: file.name,
+      mime: file.type
+    });
+    activityRecorded = true;
     const { error } = await supabaseClient.from("support_messages").insert({
       thread_id: threadId,
       sender_id: currentUser.id,
@@ -1070,12 +1101,14 @@ async function submitPlanAttachment(index, button) {
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
     status.textContent = t("Attachment sent to Support. No payment was processed.");
   } catch (error) {
-    if (uploadedPath) {
+    if (uploadedPath && !activityRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
       if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
     }
     console.error("Could not send plan attachment to Support.", error);
-    status.textContent = t("Could not send attachment: {error}", { error: authErrorMessage(error) });
+    status.textContent = activityRecorded
+      ? t("File saved in the admin area, but could not appear in Support: {error}", { error: authErrorMessage(error) })
+      : t("Could not send attachment: {error}", { error: authErrorMessage(error) });
   } finally {
     button.disabled = !fileInput.files[0];
   }
@@ -1402,6 +1435,112 @@ async function loadAdminSupportSummary() {
   }
 }
 
+async function loadAdminPlanActivity() {
+  if (!isTrustGiftAdmin()) return;
+  const status = document.querySelector("#admin-plan-activity-status");
+  const rows = document.querySelector("#admin-plan-activity-rows");
+  const refresh = document.querySelector("#refresh-plan-activity");
+  refresh.disabled = true;
+  status.textContent = t("Loading plan activity…");
+  try {
+    const { data: activities, error } = await supabaseClient
+      .from("plan_activity_events")
+      .select("id, user_id, plan_key, event_type, attachment_path, attachment_name, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+
+    const userIds = [...new Set((activities ?? []).map(activity => activity.user_id))];
+    const profilesById = new Map();
+    if (userIds.length) {
+      const { data: profiles, error: profilesError } = await supabaseClient
+        .from("profiles")
+        .select("id, username, first_name, last_name, country")
+        .in("id", userIds);
+      if (profilesError) throw profilesError;
+      (profiles ?? []).forEach(profile => profilesById.set(profile.id, profile));
+    }
+
+    const rowsWithAttachments = await Promise.all((activities ?? []).map(async activity => {
+      if (!activity.attachment_path) return { activity, attachmentUrl: null };
+      const { data, error: signedUrlError } = await supabaseClient.storage
+        .from("support-attachments")
+        .createSignedUrl(activity.attachment_path, 600);
+      if (signedUrlError) throw signedUrlError;
+      return { activity, attachmentUrl: data.signedUrl };
+    }));
+
+    rows.replaceChildren();
+    if (!rowsWithAttachments.length) {
+      const row = document.createElement("tr");
+      const empty = document.createElement("td");
+      empty.colSpan = 5;
+      empty.className = "leaderboard-empty";
+      empty.textContent = t("No plan activity yet.");
+      row.append(empty);
+      rows.append(row);
+    }
+
+    rowsWithAttachments.forEach(({ activity, attachmentUrl }) => {
+      const profile = profilesById.get(activity.user_id);
+      const row = document.createElement("tr");
+      const memberCell = document.createElement("td");
+      const member = document.createElement("div");
+      member.className = "admin-plan-member";
+      const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ");
+      const name = document.createElement("strong");
+      name.textContent = fullName || (profile?.username ? `@${profile.username}` : t("Member"));
+      const details = document.createElement("small");
+      details.textContent = [profile?.username ? `@${profile.username}` : null, profile?.country]
+        .filter(Boolean)
+        .join(" · ") || activity.user_id.slice(0, 8);
+      member.append(name, details);
+      memberCell.append(member);
+
+      const planCell = document.createElement("td");
+      planCell.textContent = levels.find(level => level.key === activity.plan_key)?.name ?? activity.plan_key;
+
+      const activityCell = document.createElement("td");
+      const activityLabels = {
+        plan_selected: "Plan opened",
+        demo_entry: "Demo entry recorded",
+        attachment_submitted: "File submitted"
+      };
+      activityCell.textContent = t(activityLabels[activity.event_type] ?? "Plan activity");
+
+      const fileCell = document.createElement("td");
+      if (attachmentUrl) {
+        const fileLink = document.createElement("a");
+        fileLink.className = "admin-plan-file";
+        fileLink.href = attachmentUrl;
+        fileLink.target = "_blank";
+        fileLink.rel = "noopener noreferrer";
+        fileLink.textContent = activity.attachment_name || t("Open attachment");
+        fileCell.append(fileLink);
+      } else {
+        fileCell.textContent = "—";
+      }
+
+      const dateCell = document.createElement("td");
+      dateCell.textContent = new Date(activity.created_at).toLocaleString(
+        window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
+      );
+      row.append(memberCell, planCell, activityCell, fileCell, dateCell);
+      rows.append(row);
+    });
+    status.textContent = t("Showing {count} recent records.", { count: rowsWithAttachments.length });
+  } catch (error) {
+    console.error("Could not load plan activity for the administrator.", error);
+    status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+document.querySelector("#refresh-plan-activity").addEventListener("click", () => {
+  loadAdminPlanActivity();
+});
+
 async function loadActiveRouteData() {
   if (!supabaseClient || !schemaReady) return;
   const route = location.hash.slice(1);
@@ -1415,6 +1554,7 @@ async function loadActiveRouteData() {
   } else if (route === "admin-tools" && isTrustGiftAdmin()) {
     await loadSupportAccess();
     await loadAdminSupportSummary();
+    await loadAdminPlanActivity();
   }
 }
 

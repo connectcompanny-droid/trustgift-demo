@@ -374,6 +374,11 @@ h1, h2, p { margin-top: 0; }
 .support-agent-only[hidden] { display: none !important; }
 .admin-tools { width: min(850px, 100%); margin: 0 auto; }
 .admin-invitations { padding: 20px; }
+.admin-plan-activity-scroll { margin-top: 14px; overflow-x: auto; }
+.admin-plan-activity-scroll .leaderboard-table { min-width: 700px; }
+.admin-plan-member strong, .admin-plan-member small { display: block; }
+.admin-plan-member small { margin-top: 4px; color: #7d899d; font-size: 10px; }
+.admin-plan-file { color: var(--lime); overflow-wrap: anywhere; }
 .support-access-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 20px; }
 .support-access-columns h3 { margin: 0 0 10px; font-size: 14px; }
 .support-access-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid #242529; color: #c9cbd0; font-size: 12px; }
