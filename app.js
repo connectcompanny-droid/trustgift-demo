@@ -7,7 +7,6 @@ const levels = [
   { key: "platinum", name: "Platinum", amount: 960, received: 9600 },
   { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
-const planPaymentAddress = "0xeb19059D61092F21F87f3034a32dbE3E5f1Af961";
 const demoNumberCount = 3;
 const demoNumberCapacity = 10;
 
@@ -221,11 +220,6 @@ function renderDemoEntryReview(index) {
       <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser}</strong></div>
       <div><span>${t("Demo entry value")}</span><strong>${formatDemoPoints(demoPoints(level.amount))}</strong></div>
     </div>
-    <div class="plan-payment-address">
-      <span>${t("Payment address")}</span>
-      <code data-i18n-ignore>${planPaymentAddress}</code>
-      <button class="button copy-plan-address" type="button" data-copy-plan-address="${planPaymentAddress}">${t("Copy address")}</button>
-    </div>
     ${renderPlanAttachment(index)}
     <div class="demo-entry-review-positions">
       <h5>${t("Next available positions")}</h5>
@@ -274,11 +268,6 @@ function renderDemoBoard(index) {
     : `<section class="demo-join-board">
       <h4>${t("Join this demo board")}</h4>
       <p>${t("One simulated entry places the same fictional participant in the next open position of numbers 1, 2, and 3. No payment or reservation is made.")}</p>
-      <div class="plan-payment-address">
-        <span>${t("Payment address")}</span>
-        <code data-i18n-ignore>${planPaymentAddress}</code>
-        <button class="button copy-plan-address" type="button" data-copy-plan-address="${planPaymentAddress}">${t("Copy address")}</button>
-      </div>
       ${renderPlanAttachment(index)}
       <button class="button level-action" type="button" data-demo-entry="${index}">${t("Simulate simultaneous entry")}</button>
     </section>`;
@@ -379,14 +368,6 @@ grid.addEventListener("click", event => {
   const sendPlanAttachmentButton = event.target.closest("[data-send-plan-attachment]");
   if (sendPlanAttachmentButton) {
     submitPlanAttachment(Number(sendPlanAttachmentButton.dataset.sendPlanAttachment), sendPlanAttachmentButton);
-    return;
-  }
-  const copyAddressButton = event.target.closest("[data-copy-plan-address]");
-  if (copyAddressButton) {
-    const address = copyAddressButton.dataset.copyPlanAddress;
-    navigator.clipboard.writeText(address)
-      .then(() => showToast(t("Address copied to clipboard.")))
-      .catch(() => showToast(address));
     return;
   }
   const openButton = event.target.closest("[data-open-demo-board]");
