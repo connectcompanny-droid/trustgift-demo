@@ -29,8 +29,13 @@ const boardState = {
 const formatPoints = value => Number(value);
 
 function formatNumber(value) {
-  const locale = window.TRUSTGIFT_I18N?.getLocale() ?? "en-US";
-  return new Intl.NumberFormat(locale).format(value);
+  const numericValue = Number(value) || 0;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: numericValue % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2
+  }).format(numericValue);
 }
 
 function formatTimestamp(timestamp) {
@@ -110,13 +115,9 @@ function renderDashboardSummary() {
   document.querySelector("#dashboard-active-boards-note").textContent = t("{count} available", {
     count: levels.length - activeBoardCount
   });
-  document.querySelector("#dashboard-contributions").textContent = t("{amount} points", {
-    amount: formatNumber(totalContribution)
-  });
-  document.querySelector("#dashboard-balance").textContent = t("Not configured");
-  document.querySelector("#dashboard-credits").textContent = t("{amount} points", {
-    amount: formatNumber(totalCredits)
-  });
+  document.querySelector("#dashboard-contributions").textContent = formatNumber(totalContribution);
+  document.querySelector("#dashboard-balance").textContent = formatNumber(0);
+  document.querySelector("#dashboard-credits").textContent = formatNumber(totalCredits);
 
   const nextBoardIndex = boardState.unlockedThrough + 1;
   const progressValue = document.querySelector("#dashboard-next-progress");
