@@ -54,8 +54,8 @@
             <span class="eyebrow">MEMBER AREA</span>
             <h1 id="welcome-heading">Welcome to TrustGift</h1>
             <p class="member-links">
-              <span id="profile-full-name">Demo member</span>
-              <strong id="profile-username" data-i18n-ignore>@demo</strong>
+              <span id="profile-full-name">Member</span>
+              <strong id="profile-username" data-i18n-ignore>@member</strong>
               <a href="#journey">See my public journey</a>
               <a href="#profile">Edit my profile</a>
               <a href="#referrals">My referrals</a>
@@ -76,9 +76,8 @@
           <div class="dashboard-overview-heading">
             <div>
               <h2 id="dashboard-overview-title">Dashboard</h2>
-              <p>Account activity and demo progress</p>
+              <p>Account activity and board progress</p>
             </div>
-            <span class="dashboard-demo-badge">DEMO ONLY · NO REAL PAYMENTS</span>
           </div>
           <div class="dashboard-metrics">
             <article class="dashboard-metric metric-yellow">
@@ -95,15 +94,15 @@
             </article>
             <article class="dashboard-metric metric-red">
               <span class="dashboard-metric-icon" aria-hidden="true">♡</span>
-              <h3 class="dashboard-metric-label">SIMULATED CONTRIBUTIONS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-contributions">0 demo points</strong>
-              <small class="dashboard-metric-note">Fictional entries only</small>
+              <h3 class="dashboard-metric-label">CONTRIBUTIONS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-contributions">0 points</strong>
+              <small class="dashboard-metric-note">Recorded board entries</small>
             </article>
             <article class="dashboard-metric metric-blue">
               <span class="dashboard-metric-icon" aria-hidden="true">▣</span>
               <h3 class="dashboard-metric-label">AVAILABLE BALANCE</h3>
               <strong class="dashboard-metric-value dashboard-metric-value-text" id="dashboard-balance">Not configured</strong>
-              <small class="dashboard-metric-note">No cash balance or payouts are available.</small>
+              <small class="dashboard-metric-note">Direct payout integration pending setup.</small>
             </article>
             <article class="dashboard-metric metric-yellow">
               <span class="dashboard-metric-icon" aria-hidden="true">↗</span>
@@ -113,19 +112,18 @@
             </article>
             <article class="dashboard-metric metric-green">
               <span class="dashboard-metric-icon" aria-hidden="true">◇</span>
-              <h3 class="dashboard-metric-label">SIMULATED CREDITS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-credits">0 demo points</strong>
-              <small class="dashboard-metric-note">Fictional credits only; not account earnings.</small>
+              <h3 class="dashboard-metric-label">CREDITS</h3>
+              <strong class="dashboard-metric-value" id="dashboard-credits">0 points</strong>
+              <small class="dashboard-metric-note">Center credits recorded on completed entries.</small>
             </article>
           </div>
-          <p class="dashboard-demo-note">Demo metrics only. Payments, cash balances, and payouts are not configured.</p>
+          <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
         </section>
 
         <section class="levels-section" id="levels">
           <div class="section-heading">
-            <h2>The 5 demo tables</h2>
-            <p>Open any unlocked table to view numbers 1, 2, and 3. Each simulated entry places the same fictional participant in the next position of all three numbers at once. Each number holds 10 people. The first 4 joint entries credit the center once each and unlock the next table; when all three numbers reach 10, all queues reset together and the center rotates.</p>
-            <p class="demo-disclaimer">No money, real payments, receiving methods, or Supabase records are used. The displayed numbers are fictional examples. Refreshing this page resets the simulation.</p>
+            <h2>The 5 tables</h2>
+            <p>Open any unlocked table to view numbers 1, 2, and 3. Each entry places a participant in the next position of all three numbers at once. Each number holds 10 people. The first 4 joint entries credit the center once each and unlock the next table; when all three numbers reach 10, all queues reset together and the center rotates.</p>
           </div>
           <div class="levels-grid" id="levels-grid"></div>
         </section>
@@ -251,14 +249,14 @@
           <section class="surface-card admin-invitations">
             <div class="profile-section-title">
               <h2>Members and plan activity</h2>
-              <p>Review board requests and accept entries after files arrive. Acceptance records demo status only; it does not verify or process a payment.</p>
+              <p>Review board requests and accept entries after supporting files are submitted.</p>
             </div>
             <button class="button" id="refresh-plan-activity" type="button">Refresh activity</button>
             <p class="auth-status" id="admin-plan-activity-status" role="status"></p>
             <div class="admin-plan-metrics">
               <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">0</strong></article>
               <article class="admin-plan-metric"><span>PENDING ENTRIES</span><strong id="admin-plan-pending-count">0</strong></article>
-              <article class="admin-plan-metric"><span>ACCEPTED DEMO ENTRIES</span><strong id="admin-plan-confirmed-count">0</strong></article>
+              <article class="admin-plan-metric"><span>ACCEPTED ENTRIES</span><strong id="admin-plan-confirmed-count">0</strong></article>
               <article class="admin-plan-metric"><span>FILES RECEIVED</span><strong id="admin-plan-files-count">0</strong></article>
             </div>
             <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
@@ -417,7 +415,7 @@
             <button type="button" class="button add-method">＋&nbsp; Add</button>
             <div class="added-methods" id="added-methods"></div>
           </div>
-          <p class="field-hint">Demo only: your network and receiving address stay in this browser session and are not sent to Supabase. Only your method and currency preference is saved.</p>
+          <p class="field-hint">Your selected network and receiving address stay in your browser session until you submit the form; only your method and currency preference is saved to your account.</p>
           <label class="terms-title">Terms (required)</label>
           <div class="terms-list">
             <label class="check-row"><input type="checkbox" required><span>I confirm that I am at least 18 years old (or the age of legal majority in my country, if higher) and that I have full legal capacity.</span></label>
@@ -469,20 +467,20 @@
 
       <section id="terms-view" class="view page-view legal-page" hidden>
         <div class="narrow-page">
-          <div class="page-title"><div><h1>Terms of Use</h1><p>Demo terms · version 2026-11-v1</p></div></div>
+          <div class="page-title"><div><h1>Terms of Use</h1><p>Platform terms · version 2026-12-v1</p></div></div>
           <section class="surface-card legal-copy">
-            <h2>1. Demonstration service</h2>
-            <p>TrustGift is a demonstration. Gifts, payments, payouts, rewards, and level queues are not active. The amounts and board illustrations are examples only, not offers, guarantees, or promises of returns.</p>
+            <h2>1. Platform service</h2>
+            <p>TrustGift provides member accounts, referral tracking, support messaging, and community board management. Board values and progression rules follow the published structure, without guaranteed returns.</p>
             <h2>2. Eligibility and account</h2>
             <p>You must be at least 18 years old (or the higher age of legal majority in your country) and legally able to accept these terms. Keep your sign-in credentials private and provide accurate account information.</p>
-            <h2>3. No financial activity</h2>
-            <p>Do not send money or provide payment credentials through this demo. TrustGift does not currently collect, hold, transfer, or pay money. No future payment feature should be used without separate terms and appropriate legal review.</p>
+            <h2>3. Contributions and verification</h2>
+            <p>Board entry requests and supporting proofs are reviewed by platform administration. Only configured and approved payment preferences may be used when settlement providers are enabled.</p>
             <h2>4. Risk and no guarantee</h2>
-            <p>Any future voluntary gift would not guarantee that you receive anything in return. Participation could result in losing the entire amount given. Do not rely on projected amounts or recruit others based on a promise of financial return.</p>
+            <p>Voluntary gifts are final and non-refundable. Receiving gifts is never guaranteed and depends on active community participation. You may lose the full amount given and should only participate with amounts you can afford to lose.</p>
             <h2>5. Acceptable use and support</h2>
-            <p>Do not misuse the service, attempt unauthorized access, or send unlawful content. Support messages and attachments are intended for account assistance and may be reviewed by authorized support agents.</p>
-            <h2>6. Changes and contact</h2>
-            <p>These demo terms are informational and are not legal advice. Before any public commercial launch, the operator must publish contact details, final terms, and obtain legal review appropriate to each jurisdiction.</p>
+            <p>Do not misuse the service, attempt unauthorized access, or send unlawful content. Support messages and attachments are intended for account and board assistance and may be reviewed by authorized support agents.</p>
+            <h2>6. Updates and contact</h2>
+            <p>These terms may be updated as platform features evolve. Contact Support inside your member area for account or policy inquiries.</p>
             <p><a href="#join">Return to registration</a></p>
           </section>
         </div>
@@ -490,19 +488,18 @@
 
       <section id="privacy-view" class="view page-view legal-page" hidden>
         <div class="narrow-page">
-          <div class="page-title"><div><h1>Privacy Policy</h1><p>Demo privacy notice · version 2026-11-v1</p></div></div>
+          <div class="page-title"><div><h1>Privacy Policy</h1><p>Privacy notice · version 2026-12-v1</p></div></div>
           <section class="surface-card legal-copy">
             <h2>Information used</h2>
-            <p>When you register, the service processes your e-mail address, first and last name, username, country, referral code, and the date and versions of your legal acknowledgements. Phone and WhatsApp numbers are optional. If you use the service, it also processes referral status, support messages and attachments, selected payment-method preferences, and your leaderboard opt-in choice.</p>
+            <p>When you register, the service processes your e-mail address, first and last name, username, country, referral code, and the date and versions of your legal acknowledgements. Phone and WhatsApp numbers are optional. As you use the platform, it also processes referral status, board activity, support messages and attachments, selected payment-method preferences, and your leaderboard opt-in choice.</p>
             <h2>How information is used</h2>
-            <p>Information is used to authenticate accounts, operate profiles and referrals, show the optional leaderboard, and provide support. Payment preferences are labels only: this demo does not transmit or persist wallet addresses, Pix keys, bank details, or payment credentials.</p>
+            <p>Information is used to authenticate accounts, operate profiles, boards, and referrals, display the optional leaderboard, and provide support. Payment preferences store your selected method and currency label while keeping raw credentials out of unencrypted browser storage.</p>
             <h2>Visibility and providers</h2>
-            <p>Your private profile and contacts are limited to you and authorized support agents. The public leaderboard shows only the username, country, and confirmed referral count of members who opt in. Supabase provides authentication, database, and private file storage for this demo.</p>
+            <p>Your private profile and contacts are limited to you and authorized support agents. The public leaderboard shows only the username, country, and confirmed referral count of members who opt in. Supabase provides authentication, database, and private file storage for the platform.</p>
             <h2>Browser storage and retention</h2>
-            <p>Your language choice is saved in this browser. Authentication uses Supabase session storage. Account data and support content remain in the configured Supabase project until deleted under its retention and backup settings; the operator should define and publish a deletion and retention process before launch.</p>
+            <p>Your language choice is saved in this browser. Authentication uses Supabase session storage. Account data and support content remain in the configured Supabase project in accordance with platform retention policies.</p>
             <h2>Your choices and contact</h2>
-            <p>You can opt out of the leaderboard in your profile and can contact Support through the app. A production launch must add the operator's contact details and explain how to exercise applicable privacy rights.</p>
-            <p>This notice is a demo summary, not legal advice. It must be reviewed and completed for the operator's actual practices and applicable laws before public launch.</p>
+            <p>You can opt out of the leaderboard in your profile and can contact Support through the app for privacy or account requests.</p>
             <p><a href="#join">Return to registration</a></p>
           </section>
         </div>
@@ -516,8 +513,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=9"></script>
+    <script src="translations.js?v=10"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=no-wallet-13"></script>
+    <script src="app.js?v=14"></script>
   </body>
 </html>

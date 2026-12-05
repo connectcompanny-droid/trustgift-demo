@@ -1,32 +1,32 @@
-alter table public.plan_activity_events
-  add column if not exists entry_status text,
-  add column if not exists confirmed_at timestamptz,
-  add column if not exists confirmed_by uuid references auth.users (id) on delete set null;
-
+-- Migra eventos antigos de demo para o estado de produção, caso existam
 update public.plan_activity_events
-set entry_status = 'pending'
-where event_type = 'demo_entry' and entry_status is null;
+set event_type = 'entry_requested'
+where event_type = 'demo_entry';
 
+-- Recria a constraint exigindo entry_requested para entradas pendentes/confirmadas
 alter table public.plan_activity_events
   drop constraint if exists plan_activity_entry_confirmation_state;
+
 alter table public.plan_activity_events
   add constraint plan_activity_entry_confirmation_state check (
     (
-      event_type = 'demo_entry'
+      event_type = 'entry_requested'
       and (
         (entry_status = 'pending' and confirmed_at is null and confirmed_by is null)
         or (entry_status = 'confirmed' and confirmed_at is not null and confirmed_by is not null)
       )
     )
     or (
-      event_type <> 'demo_entry'
+      event_type <> 'entry_requested'
       and entry_status is null
       and confirmed_at is null
       and confirmed_by is null
     )
   );
 
+-- Recria a policy de insert para membros autenticados em modo produção
 drop policy if exists "Members can record their own plan activity" on public.plan_activity_events;
+
 create policy "Members can record their own plan activity"
   on public.plan_activity_events for insert to authenticated
   with check (
@@ -42,7 +42,7 @@ create policy "Members can record their own plan activity"
         and confirmed_by is null
       )
       or (
-        event_type = 'demo_entry'
+        event_type = 'entry_requested'
         and attachment_path is null
         and attachment_name is null
         and attachment_mime is null
@@ -60,7 +60,8 @@ create policy "Members can record their own plan activity"
     )
   );
 
-create or replace function public.confirm_demo_plan_entry(p_activity_id uuid)
+-- Função de confirmação de entrada em produção (apenas admin via JWT)
+create or replace function public.confirm_plan_entry(p_activity_id uuid)
 returns boolean
 language plpgsql
 security definer
@@ -71,7 +72,7 @@ declare
 begin
   if administrator_id is null
      or not coalesce((auth.jwt() -> 'app_metadata' ->> 'trustgift_admin') = 'true', false) then
-    raise exception 'Only the platform owner can confirm demo entries';
+    raise exception 'Only the platform owner can confirm plan entries';
   end if;
 
   update public.plan_activity_events
@@ -79,16 +80,17 @@ begin
       confirmed_at = now(),
       confirmed_by = administrator_id
   where id = p_activity_id
-    and event_type = 'demo_entry'
+    and event_type = 'entry_requested'
     and entry_status = 'pending';
 
   return found;
 end;
 $$;
 
-revoke all on function public.confirm_demo_plan_entry(uuid) from public, anon;
-grant execute on function public.confirm_demo_plan_entry(uuid) to authenticated;
+revoke all on function public.confirm_plan_entry(uuid) from public, anon;
+grant execute on function public.confirm_plan_entry(uuid) to authenticated;
 
+-- Atualiza verificação de prontidão para a função de produção
 create or replace function public.member_workflows_ready()
 returns boolean
 language sql
@@ -108,7 +110,7 @@ as $$
       from storage.buckets as bucket
       where bucket.id = 'support-attachments' and bucket.public is false
     )
-    and to_regprocedure('public.confirm_demo_plan_entry(uuid)') is not null
+    and to_regprocedure('public.confirm_plan_entry(uuid)') is not null
     and to_regprocedure('public.my_referral_stats()') is not null
     and to_regprocedure('public.my_referrals()') is not null
     and to_regprocedure('public.public_leaderboard()') is not null;

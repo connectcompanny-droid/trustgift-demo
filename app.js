@@ -7,33 +7,33 @@ const levels = [
   { key: "platinum", name: "Platinum", amount: 960, received: 9600 },
   { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
-const demoNumberCount = 3;
-const demoNumberCapacity = 10;
+const boardNumberCount = 3;
+const boardNumberCapacity = 10;
 
 const grid = document.querySelector("#levels-grid");
-const demoTableSimulation = {
+const boardState = {
   unlockedThrough: 0,
-  nextParticipantId: 1,
   activeBoardIndex: null,
   pendingEntryIndex: null,
-  tables: levels.map((_, index) => ({
-    centerUser: index === 0 ? "@examplemember" : "",
+  tables: levels.map(() => ({
+    centerUser: "",
     entriesThisCycle: 0,
     cycleParticipants: [],
-    numberQueues: Array.from({ length: demoNumberCount }, () => []),
+    numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
     history: []
   }))
 };
-const demoPoints = value => Number(value);
 
-function formatDemoPoints(value) {
+const formatPoints = value => Number(value);
+
+function formatNumber(value) {
   const locale = window.TRUSTGIFT_I18N?.getLocale() ?? "en-US";
   return new Intl.NumberFormat(locale).format(value);
 }
 
-function formatDemoTimestamp(timestamp) {
+function formatTimestamp(timestamp) {
   const locale = window.TRUSTGIFT_I18N?.getLocale() ?? "en-US";
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(timestamp);
 }
@@ -44,7 +44,7 @@ async function recordPlanActivity(index, eventType, attachment = null) {
     user_id: currentUser.id,
     plan_key: levels[index].key,
     event_type: eventType,
-    entry_status: eventType === "demo_entry" ? "pending" : null,
+    entry_status: eventType === "entry_requested" ? "pending" : null,
     attachment_path: attachment?.path ?? null,
     attachment_name: attachment?.name ?? null,
     attachment_mime: attachment?.mime ?? null
@@ -59,27 +59,27 @@ async function ensurePendingPlanEntry(index) {
     .select("id")
     .eq("user_id", currentUser.id)
     .eq("plan_key", levels[index].key)
-    .eq("event_type", "demo_entry")
+    .eq("event_type", "entry_requested")
     .eq("entry_status", "pending")
     .limit(1);
   if (error) throw error;
-  if (!pendingEntries?.length) await recordPlanActivity(index, "demo_entry");
+  if (!pendingEntries?.length) await recordPlanActivity(index, "entry_requested");
   return true;
 }
 
-function renderDemoHistory(table) {
-  if (!table.history.length) return `<p class="empty-copy">${t("No simulated entries yet.")}</p>`;
+function renderBoardHistory(table) {
+  if (!table.history.length) return `<p class="empty-copy">${t("No recorded entries yet.")}</p>`;
   return `<ol class="demo-history-list">${[...table.history].reverse().map(event => {
     let message;
     if (event.type === "entry") {
-      message = t("Entry {order} of cycle {cycle}: {participant} joined numbers {numbers}; simulated {sent}; {center} received {received}.", {
+      message = t("Entry {order} of cycle {cycle}: {participant} joined numbers {numbers}; sent {sent}; {center} received {received}.", {
         order: event.order,
         cycle: event.cycle,
         participant: event.participant,
-        numbers: event.numbers.join(", "),
-        sent: formatDemoPoints(event.sentPoints),
-        center: event.center,
-        received: formatDemoPoints(event.receivedPoints)
+        numbers: (event.numbers ?? [1, 2, 3]).join(", "),
+        sent: formatNumber(event.sentPoints),
+        center: event.center || t("Unassigned"),
+        received: formatNumber(event.receivedPoints)
       });
     } else if (event.type === "advance") {
       message = t("{board} unlocked for {user} after 4 entries.", {
@@ -89,40 +89,40 @@ function renderDemoHistory(table) {
     } else {
       message = t("Cycle {cycle} complete: {previous} left the center; {next} is now the center. Total credited: {total}.", {
         cycle: event.cycle,
-        previous: event.previousCenter,
-        next: event.nextCenter,
-        total: formatDemoPoints(event.totalPoints)
+        previous: event.previousCenter || t("Unassigned"),
+        next: event.nextCenter || t("Unassigned"),
+        total: formatNumber(event.totalPoints)
       });
     }
-    return `<li><time>${formatDemoTimestamp(event.timestamp)}</time><span>${message}</span></li>`;
+    return `<li><time>${formatTimestamp(event.timestamp)}</time><span>${message}</span></li>`;
   }).join("")}</ol>`;
 }
 
-function renderDemoDashboard() {
-  const activeBoardCount = demoTableSimulation.unlockedThrough + 1;
-  const entries = demoTableSimulation.tables.flatMap(table =>
+function renderDashboardSummary() {
+  const activeBoardCount = boardState.unlockedThrough + 1;
+  const entries = boardState.tables.flatMap(table =>
     table.history.filter(event => event.type === "entry")
   );
-  const simulatedContribution = entries.reduce((total, event) => total + event.sentPoints, 0);
-  const simulatedCredits = entries.reduce((total, event) => total + event.receivedPoints, 0);
+  const totalContribution = entries.reduce((total, event) => total + event.sentPoints, 0);
+  const totalCredits = entries.reduce((total, event) => total + event.receivedPoints, 0);
 
   document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
   document.querySelector("#dashboard-active-boards-note").textContent = t("{count} available", {
     count: levels.length - activeBoardCount
   });
-  document.querySelector("#dashboard-contributions").textContent = t("{amount} demo points", {
-    amount: formatDemoPoints(simulatedContribution)
+  document.querySelector("#dashboard-contributions").textContent = t("{amount} points", {
+    amount: formatNumber(totalContribution)
   });
   document.querySelector("#dashboard-balance").textContent = t("Not configured");
-  document.querySelector("#dashboard-credits").textContent = t("{amount} demo points", {
-    amount: formatDemoPoints(simulatedCredits)
+  document.querySelector("#dashboard-credits").textContent = t("{amount} points", {
+    amount: formatNumber(totalCredits)
   });
 
-  const nextBoardIndex = demoTableSimulation.unlockedThrough + 1;
+  const nextBoardIndex = boardState.unlockedThrough + 1;
   const progressValue = document.querySelector("#dashboard-next-progress");
   const progressNote = document.querySelector("#dashboard-next-note");
   if (nextBoardIndex < levels.length) {
-    const currentTable = demoTableSimulation.tables[demoTableSimulation.unlockedThrough];
+    const currentTable = boardState.tables[boardState.unlockedThrough];
     const entriesToUnlock = Math.min(currentTable.entriesThisCycle, 4);
     progressValue.textContent = `${entriesToUnlock}/4`;
     progressNote.textContent = t("{count} more entries to unlock {board}.", {
@@ -131,42 +131,41 @@ function renderDemoDashboard() {
     });
   } else {
     progressValue.textContent = "5/5";
-    progressNote.textContent = t("All 5 demo boards are unlocked.");
+    progressNote.textContent = t("All 5 boards are unlocked.");
   }
 }
 
-function renderDemoTables() {
-  if (demoTableSimulation.activeBoardIndex !== null) {
-    renderDemoBoard(demoTableSimulation.activeBoardIndex);
-    renderDemoDashboard();
+function renderTables() {
+  if (boardState.activeBoardIndex !== null) {
+    renderBoard(boardState.activeBoardIndex);
+    renderDashboardSummary();
     return;
   }
 
   grid.innerHTML = levels.map((level, index) => {
-    const table = demoTableSimulation.tables[index];
-    const unlocked = index <= demoTableSimulation.unlockedThrough;
-    const entryPoints = demoPoints(level.amount);
-    const centerReward = demoPoints(level.received);
+    const table = boardState.tables[index];
+    const unlocked = index <= boardState.unlockedThrough;
+    const entryPoints = formatPoints(level.amount);
+    const centerReward = formatPoints(level.received);
     const pointsPerEntry = centerReward / 4;
     const nextTableCopy = index < levels.length - 1
       ? t("Four entries unlock the next table.")
       : t("This is the final configured table.");
     const numberProgress = table.numberQueues.map((queue, numberIndex) =>
-      `<div><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${queue.length}/${demoNumberCapacity}</strong></div>`
+      `<div><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${queue.length}/${boardNumberCapacity}</strong></div>`
     ).join("");
     const status = unlocked
       ? `<div class="line-info demo-progress" role="status">
-          <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser}</strong></div>
+          <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
           ${numberProgress}
-          <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${demoNumberCapacity}</strong></div>
-          <div><span>${t("Received this cycle")}</span><strong>${formatDemoPoints(table.centerPoints)}</strong></div>
+          <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardNumberCapacity}</strong></div>
+          <div><span>${t("Received this cycle")}</span><strong>${formatNumber(table.centerPoints)}</strong></div>
           <div><span>${t("Completed cycles")}</span><strong>${table.completedCycles}</strong></div>
           <p>${t("The first 4 joint entries each credit {share} to the center once (total {total}).", {
-            share: formatDemoPoints(pointsPerEntry),
-            total: formatDemoPoints(centerReward)
+            share: formatNumber(pointsPerEntry),
+            total: formatNumber(centerReward)
           })}</p>
           <p>${nextTableCopy}</p>
-          <p>${t("Receiving method: not used in this demo.")}</p>
         </div>`
       : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
     return `<article class="level-card ${unlocked ? "active-level" : "locked"}">
@@ -174,24 +173,24 @@ function renderDemoTables() {
         <span class="level-label">✧&nbsp; ${level.name}</span>
         ${unlocked ? "" : `<span class="locked-label">♙&nbsp; ${t("LOCKED")}</span>`}
       </div>
-      <p class="offer-label">${t("DEMO ENTRY VALUE")}</p>
-      <h3 class="offer-amount">${formatDemoPoints(entryPoints)}</h3>
+      <p class="offer-label">${t("ENTRY VALUE")}</p>
+      <h3 class="offer-amount">${formatNumber(entryPoints)}</h3>
       ${status}
       <details class="demo-history">
-        <summary>${t("Simulation history ({count})", { count: table.history.length })}</summary>
-        ${renderDemoHistory(table)}
+        <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
+        ${renderBoardHistory(table)}
       </details>
       <button class="button level-action ${unlocked ? "" : "locked-button"}" type="button" data-open-demo-board="${index}" ${unlocked ? "" : "disabled"}>${unlocked ? t("Open the board →") : t("Locked →")}</button>
     </article>`;
   }).join("");
-  renderDemoDashboard();
+  renderDashboardSummary();
 }
 
 function renderPlanAttachment(index) {
   return `<div class="plan-proof-card">
     <div>
       <strong>${t("Attach a file for Support")}</strong>
-      <p>${t("Add a photo or PDF up to 8 MB. It will be sent privately to Support with this plan name. This demo does not confirm payments or reserve places.")}</p>
+      <p>${t("Add a photo or PDF up to 8 MB. It will be sent privately to Support with this plan name for review.")}</p>
     </div>
     <label class="button plan-proof-select" for="plan-proof-file-${index}">${t("Add a file")}
       <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
@@ -202,55 +201,53 @@ function renderPlanAttachment(index) {
   </div>`;
 }
 
-function renderDemoEntryReview(index) {
+function renderEntryReview(index) {
   const level = levels[index];
-  const table = demoTableSimulation.tables[index];
+  const table = boardState.tables[index];
   const nextPosition = table.entriesThisCycle + 1;
-  const positions = Array.from({ length: demoNumberCount }, (_, numberIndex) =>
+  const positions = Array.from({ length: boardNumberCount }, (_, numberIndex) =>
     `<li><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${t("Place #{number}", { number: nextPosition })}</strong></li>`
   ).join("");
 
   return `<section class="demo-entry-review" tabindex="-1" aria-labelledby="demo-entry-review-title">
     <div class="demo-entry-review-heading">
-      <span class="demo-entry-badge">${t("DEMO ONLY · NO REAL PAYMENTS")}</span>
-      <h4 id="demo-entry-review-title">${t("Review your simulated entry")}</h4>
-      <p>${t("Confirming adds one fictional participant to the next position in all three numbers. No payment or reservation is made.")}</p>
+      <h4 id="demo-entry-review-title">${t("Review your entry request")}</h4>
+      <p>${t("Confirming records your entry request for review and attaches your proof if selected.")}</p>
     </div>
     <div class="demo-entry-review-details">
-      <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser}</strong></div>
-      <div><span>${t("Demo entry value")}</span><strong>${formatDemoPoints(demoPoints(level.amount))}</strong></div>
+      <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
+      <div><span>${t("Entry value")}</span><strong>${formatNumber(formatPoints(level.amount))}</strong></div>
     </div>
     ${renderPlanAttachment(index)}
     <div class="demo-entry-review-positions">
       <h5>${t("Next available positions")}</h5>
       <ul>${positions}</ul>
     </div>
-    <p class="demo-entry-safety-note">${t("This is a local demonstration only. No account, payment, balance, or reservation is created.")}</p>
     <div class="demo-entry-actions">
       <button class="button demo-entry-cancel" type="button" data-cancel-demo-entry>${t("Back to board")}</button>
-      <button class="button level-action" type="button" data-confirm-demo-entry="${index}">${t("Confirm simulated entry")}</button>
+      <button class="button level-action" type="button" data-confirm-demo-entry="${index}">${t("Submit entry request")}</button>
     </div>
   </section>`;
 }
 
-function renderDemoBoard(index) {
+function renderBoard(index) {
   const level = levels[index];
-  const table = demoTableSimulation.tables[index];
-  const entryPoints = demoPoints(level.amount);
-  const pointsPerEntry = demoPoints(level.received) / 4;
+  const table = boardState.tables[index];
+  const entryPoints = formatPoints(level.amount);
+  const pointsPerEntry = formatPoints(level.received) / 4;
   const numberBoards = table.numberQueues.map((queue, numberIndex) => {
-    const positions = Array.from({ length: demoNumberCapacity }, (_, positionIndex) => {
+    const positions = Array.from({ length: boardNumberCapacity }, (_, positionIndex) => {
       const participant = queue[positionIndex];
       const positionNumber = positionIndex + 1;
       const centerCredit = numberIndex === 0 && positionIndex < 4;
       const status = participant
         ? centerCredit
-          ? t("Simulated center credit: {amount}", { amount: formatDemoPoints(pointsPerEntry) })
-          : t("Simulated queue entry")
+          ? t("Center credit: {amount}", { amount: formatNumber(pointsPerEntry) })
+          : t("Queue entry")
         : t("Available");
       const statusClass = participant ? centerCredit ? "center-credit" : "queue-entry" : "available";
       return `<li class="demo-board-place ${statusClass}">
-        <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}</strong><span>${t("DEMO ENTRY")} · ${formatDemoPoints(entryPoints)}</span></div>
+        <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}</strong><span>${t("ENTRY")} · ${formatNumber(entryPoints)}</span></div>
         <div class="demo-place-status"><span>${status}</span><strong>${participant ? `<span data-i18n-ignore>${participant}</span>` : ""}</strong></div>
       </li>`;
     }).join("");
@@ -263,13 +260,13 @@ function renderDemoBoard(index) {
       <ol class="demo-board-places">${positions}</ol>
     </section>`;
   }).join("");
-  const joinSection = demoTableSimulation.pendingEntryIndex === index
-    ? renderDemoEntryReview(index)
+  const joinSection = boardState.pendingEntryIndex === index
+    ? renderEntryReview(index)
     : `<section class="demo-join-board">
-      <h4>${t("Join this demo board")}</h4>
-      <p>${t("One simulated entry places the same fictional participant in the next open position of numbers 1, 2, and 3. No payment or reservation is made.")}</p>
+      <h4>${t("Join this board")}</h4>
+      <p>${t("Attach a proof file if required and submit your entry request for administrator review.")}</p>
       ${renderPlanAttachment(index)}
-      <button class="button level-action" type="button" data-demo-entry="${index}">${t("Simulate simultaneous entry")}</button>
+      <button class="button level-action" type="button" data-demo-entry="${index}">${t("Request board entry")}</button>
     </section>`;
 
   grid.innerHTML = `<article class="level-card active-level demo-board-card">
@@ -283,84 +280,36 @@ function renderDemoBoard(index) {
     ${joinSection}
     <section class="demo-beneficiary" aria-label="${t("BENEFICIARY AT THE CENTER")}">
       <span>${t("BENEFICIARY AT THE CENTER")}</span>
-      <strong data-i18n-ignore>${table.centerUser}</strong>
-      <p>${t("Simulated total for this table")}: ${formatDemoPoints(level.received)}</p>
+      <strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong>
+      <p>${t("Total for this table")}: ${formatNumber(level.received)}</p>
     </section>
     <div class="demo-board-summary" role="status">
       <span>${t("Joint entries this cycle {count}/10", { count: table.entriesThisCycle })}</span>
-      <span>${t("Received this cycle")}: ${formatDemoPoints(table.centerPoints)}</span>
+      <span>${t("Received this cycle")}: ${formatNumber(table.centerPoints)}</span>
       <span>${t("Completed cycles")}: ${table.completedCycles}</span>
     </div>
-    <p class="demo-board-note">${t("The first 4 joint entries credit the center once each and unlock the next table. All names and values here are fictional; no payments are made.")}</p>
+    <p class="demo-board-note">${t("The first 4 joint entries credit the center once each and unlock the next table.")}</p>
     <p class="demo-board-note">${t("When all three numbers reach 10 people, all three queues reset together and the center rotates.")}</p>
     <div class="demo-board-numbers">${numberBoards}</div>
     <details class="demo-history">
-      <summary>${t("Simulation history ({count})", { count: table.history.length })}</summary>
-      ${renderDemoHistory(table)}
+      <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
+      ${renderBoardHistory(table)}
     </details>
   </article>`;
 }
 
-async function simulateDemoEntry(index) {
-  const table = demoTableSimulation.tables[index];
-  if (!table || index > demoTableSimulation.unlockedThrough) return;
+async function submitEntryRequest(index) {
+  const table = boardState.tables[index];
+  if (!table || index > boardState.unlockedThrough) return;
+  if (!currentUser || !schemaReady) {
+    showToast(t("Sign in before submitting a board entry request."));
+    location.hash = "#signin";
+    return;
+  }
   await ensurePendingPlanEntry(index);
-  demoTableSimulation.pendingEntryIndex = null;
-
-  const level = levels[index];
-  const order = table.entriesThisCycle + 1;
-  const cycle = table.completedCycles + 1;
-  const participant = `@demo-user-${String(demoTableSimulation.nextParticipantId).padStart(3, "0")}`;
-  demoTableSimulation.nextParticipantId += 1;
-  const receivedPoints = order <= 4 ? demoPoints(level.received) / 4 : 0;
-  table.centerPoints += receivedPoints;
-  table.history.push({
-    type: "entry",
-    cycle,
-    order,
-    participant,
-    numbers: Array.from({ length: demoNumberCount }, (_, numberIndex) => numberIndex + 1),
-    center: table.centerUser,
-    sentPoints: demoPoints(level.amount),
-    receivedPoints,
-    timestamp: Date.now()
-  });
-  table.cycleParticipants.push(participant);
-  table.numberQueues.forEach(queue => queue.push(participant));
-  table.entriesThisCycle = order;
-
-  if (order === 4 && index < levels.length - 1) {
-    demoTableSimulation.unlockedThrough = Math.max(demoTableSimulation.unlockedThrough, index + 1);
-    const nextTable = demoTableSimulation.tables[index + 1];
-    if (!nextTable.centerUser) nextTable.centerUser = table.centerUser;
-    table.history.push({
-      type: "advance",
-      boardName: levels[index + 1].name,
-      user: table.centerUser,
-      timestamp: Date.now()
-    });
-  }
-
-  const allNumbersFull = table.numberQueues.every(queue => queue.length === demoNumberCapacity);
-  if (allNumbersFull) {
-    const nextCenter = table.cycleParticipants[0];
-    table.history.push({
-      type: "complete",
-      cycle,
-      previousCenter: table.centerUser,
-      nextCenter,
-      totalPoints: table.centerPoints,
-      timestamp: Date.now()
-    });
-    table.centerUser = nextCenter;
-    table.entriesThisCycle = 0;
-    table.cycleParticipants = [];
-    table.numberQueues = Array.from({ length: demoNumberCount }, () => []);
-    table.centerPoints = 0;
-    table.completedCycles += 1;
-  }
-
-  renderDemoTables();
+  boardState.pendingEntryIndex = null;
+  showToast(t("Entry request recorded. Awaiting administrator review."));
+  renderTables();
   grid.querySelector(`[data-demo-entry="${index}"]`)?.focus();
 }
 
@@ -373,51 +322,52 @@ grid.addEventListener("click", event => {
   const openButton = event.target.closest("[data-open-demo-board]");
   if (openButton) {
     const index = Number(openButton.dataset.openDemoBoard);
-    demoTableSimulation.activeBoardIndex = index;
+    boardState.activeBoardIndex = index;
     recordPlanActivity(index, "plan_selected").catch(error => {
       console.error("Could not record selected plan.", error);
       showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
     });
-    renderDemoTables();
+    renderTables();
     grid.querySelector("[data-back-demo-tables]")?.focus();
     return;
   }
   if (event.target.closest("[data-back-demo-tables]")) {
-    const previousBoardIndex = demoTableSimulation.activeBoardIndex;
-    demoTableSimulation.activeBoardIndex = null;
-    demoTableSimulation.pendingEntryIndex = null;
-    renderDemoTables();
+    const previousBoardIndex = boardState.activeBoardIndex;
+    boardState.activeBoardIndex = null;
+    boardState.pendingEntryIndex = null;
+    renderTables();
     grid.querySelector(`[data-open-demo-board="${previousBoardIndex}"]`)?.focus();
     return;
   }
   const confirmButton = event.target.closest("[data-confirm-demo-entry]");
   if (confirmButton) {
     const index = Number(confirmButton.dataset.confirmDemoEntry);
-    if (demoTableSimulation.pendingEntryIndex !== index) return;
+    if (boardState.pendingEntryIndex !== index) return;
     confirmButton.disabled = true;
-    simulateDemoEntry(index).catch(error => {
-      console.error("Could not record plan entry.", error);
+    submitEntryRequest(index).catch(error => {
+      console.error("Could not record plan entry request.", error);
       showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
       confirmButton.disabled = false;
     });
     return;
   }
   if (event.target.closest("[data-cancel-demo-entry]")) {
-    const index = demoTableSimulation.pendingEntryIndex;
-    demoTableSimulation.pendingEntryIndex = null;
-    renderDemoTables();
+    const index = boardState.pendingEntryIndex;
+    boardState.pendingEntryIndex = null;
+    renderTables();
     grid.querySelector(`[data-demo-entry="${index}"]`)?.focus();
     return;
   }
   const entryButton = event.target.closest("[data-demo-entry]");
   if (entryButton) {
     const index = Number(entryButton.dataset.demoEntry);
-    if (index > demoTableSimulation.unlockedThrough) return;
-    demoTableSimulation.pendingEntryIndex = index;
-    renderDemoTables();
+    if (index > boardState.unlockedThrough) return;
+    boardState.pendingEntryIndex = index;
+    renderTables();
     grid.querySelector(".demo-entry-review")?.focus();
   }
 });
+
 grid.addEventListener("change", event => {
   const fileInput = event.target.closest("[data-plan-proof-file]");
   if (!fileInput) return;
@@ -435,8 +385,9 @@ grid.addEventListener("change", event => {
   proofCard.querySelector("[data-send-plan-attachment]").disabled = !selectedFile;
   status.textContent = "";
 });
-document.addEventListener("trustgift-language-change", renderDemoTables);
-renderDemoTables();
+
+document.addEventListener("trustgift-language-change", renderTables);
+renderTables();
 
 const body = document.body;
 const dashboardView = document.querySelector("#dashboard-view");
@@ -546,6 +497,7 @@ function renderRoute() {
   document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
   window.scrollTo(0, 0);
 }
+
 document.addEventListener("trustgift-language-change", () => {
   renderRoute();
   loadActiveRouteData().catch(error => {
@@ -582,8 +534,8 @@ function setSignedOutView() {
   currentProfile = null;
   body.classList.remove("authenticated");
   document.querySelector("#welcome-heading").textContent = "Welcome to TrustGift";
-  document.querySelector("#profile-full-name").textContent = "Demo member";
-  document.querySelector("#profile-username").textContent = "@demo";
+  document.querySelector("#profile-full-name").textContent = "Guest";
+  document.querySelector("#profile-username").textContent = "Not signed in";
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
   document.querySelector("#dashboard-directs").textContent = "0";
   document.querySelector("#gifts-referral-count").textContent = "0";
@@ -597,7 +549,7 @@ function setSignedOutView() {
   document.querySelector("#profile-contact-status").textContent = "";
   document.querySelector("#leaderboard-opt-in").checked = false;
   referralsCache = [];
-  renderDemoDashboard();
+  renderDashboardSummary();
   selectedSupportThreadId = null;
   selectedAdminThreadId = null;
   selectedAdminThreadStatus = null;
@@ -645,7 +597,7 @@ async function loadProfile(user) {
   document.querySelector(".member-account strong").textContent = `@${profile.username}`;
   document.querySelector(".member-account small").textContent = profile.referral_code;
   document.querySelector("#dashboard-directs").textContent = String(totalReferrals);
-  renderDemoDashboard();
+  renderDashboardSummary();
   document.querySelector("#gifts-referral-count").textContent = String(activeReferrals);
   document.querySelector("#milestone-count").textContent = String(activeReferrals);
   document.querySelector("#referrals-total").textContent = String(totalReferrals);
@@ -1087,9 +1039,9 @@ async function submitPlanAttachment(index, button) {
     const { error } = await supabaseClient.from("support_messages").insert({
       thread_id: threadId,
       sender_id: currentUser.id,
-      body: t("Attachment sent from the {plan} demo plan (demo value: {amount}). This is not a payment confirmation.", {
+      body: t("Attachment sent for the {plan} plan (value: {amount}).", {
         plan: levels[index].name,
-        amount: formatDemoPoints(levels[index].amount)
+        amount: formatNumber(levels[index].amount)
       }),
       attachment_path: uploadedPath,
       attachment_name: file.name,
@@ -1098,7 +1050,7 @@ async function submitPlanAttachment(index, button) {
     if (error) throw error;
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-    status.textContent = t("File sent. Your entry request is awaiting admin acceptance. This demo does not process payments.");
+    status.textContent = t("File sent. Your entry request is awaiting administrator review.");
   } catch (error) {
     if (uploadedPath && !activityRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
@@ -1473,7 +1425,7 @@ async function loadAdminPlanActivity() {
       }
       if (activity.event_type === "plan_selected") {
         group.selectedAt = group.selectedAt ?? activity.created_at;
-      } else if (activity.event_type === "demo_entry") {
+      } else if (activity.event_type === "entry_requested" || activity.event_type === "demo_entry") {
         group.entries.push(activity);
         if (activity.entry_status === "confirmed") confirmedCount += 1;
         else pendingCount += 1;
@@ -1567,7 +1519,7 @@ async function loadAdminPlanActivity() {
 
       const entriesCell = document.createElement("td");
       if (!group.entries.length) {
-        entriesCell.textContent = t("No demo entry");
+        entriesCell.textContent = t("No entry request");
       } else {
         group.entries.forEach(entry => {
           const entryRow = document.createElement("div");
@@ -1586,7 +1538,7 @@ async function loadAdminPlanActivity() {
             const confirm = document.createElement("button");
             confirm.type = "button";
             confirm.className = "button admin-confirm-entry";
-            confirm.dataset.confirmDemoEntry = entry.id;
+            confirm.dataset.confirmPlanEntry = entry.id;
             confirm.textContent = t("Accept entry");
             entryRow.append(confirm);
           }
@@ -1637,21 +1589,21 @@ document.querySelector("#refresh-plan-activity").addEventListener("click", () =>
 });
 
 document.querySelector("#admin-plan-activity-rows").addEventListener("click", async event => {
-  const confirmButton = event.target.closest("[data-confirm-demo-entry]");
+  const confirmButton = event.target.closest("[data-confirm-plan-entry]");
   if (!confirmButton || !isTrustGiftAdmin()) return;
   confirmButton.disabled = true;
   const status = document.querySelector("#admin-plan-activity-status");
   status.textContent = t("Accepting entry…");
   try {
-    const { data: confirmed, error } = await supabaseClient.rpc("confirm_demo_plan_entry", {
-      p_activity_id: confirmButton.dataset.confirmDemoEntry
+    const { data: confirmed, error } = await supabaseClient.rpc("confirm_plan_entry", {
+      p_activity_id: confirmButton.dataset.confirmPlanEntry
     });
     if (error) throw error;
     if (confirmed !== true) throw new Error(t("This entry is not pending or has no file for this board."));
-    status.textContent = t("Entry accepted. This is a demo status only.");
+    status.textContent = t("Entry accepted.");
     await loadAdminPlanActivity();
   } catch (error) {
-    console.error("Could not accept demo plan entry.", error);
+    console.error("Could not accept plan entry.", error);
     status.textContent = t("Could not accept entry: {error}", { error: authErrorMessage(error) });
     confirmButton.disabled = false;
   }
@@ -2077,7 +2029,7 @@ document.querySelector("#join-view .add-method").addEventListener("click", () =>
   row.append(text, remove);
   document.querySelector("#added-methods").append(row);
   cryptoAddress.value = "";
-  showToast("Preference added. The address was not sent to Supabase.");
+  showToast("Preference added. Review and submit the form to create your account.");
 });
 
 document.querySelectorAll(".show-password").forEach(button => button.addEventListener("click", () => {
