@@ -43,6 +43,74 @@ function formatTimestamp(timestamp) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(timestamp);
 }
 
+function resetLocalBoardsState() {
+  boardState.unlockedThrough = 0;
+  boardState.activeBoardIndex = null;
+  boardState.pendingEntryIndex = null;
+  boardState.tables = levels.map(() => ({
+    centerUser: "",
+    entriesThisCycle: 0,
+    cycleParticipants: [],
+    numberQueues: Array.from({ length: boardNumberCount }, () => []),
+    completedCycles: 0,
+    centerPoints: 0,
+    history: []
+  }));
+}
+
+async function loadBoardsState() {
+  if (!supabaseClient || !schemaReady || !currentUser) {
+    resetLocalBoardsState();
+    renderTables();
+    return;
+  }
+
+  const { data, error } = await supabaseClient.rpc("get_boards_state");
+  if (error) throw error;
+
+  const boardsByKey = new Map((Array.isArray(data) ? data : []).map(item => [item.plan_key, item]));
+  let highestUnlockedIndex = 0;
+
+  boardState.tables = levels.map((level, index) => {
+    const remote = boardsByKey.get(level.key);
+    if (remote?.is_unlocked) highestUnlockedIndex = Math.max(highestUnlockedIndex, index);
+
+    const entries = Array.isArray(remote?.entries) ? remote.entries : [];
+    const numberQueues = Array.from({ length: boardNumberCount }, () =>
+      entries.map(entry => entry.username).filter(Boolean)
+    );
+
+    const history = (Array.isArray(remote?.history) ? remote.history : []).map(event => ({
+      type: event.type,
+      cycle: event.cycle,
+      order: event.order,
+      participant: event.participant,
+      center: event.center,
+      previousCenter: event.center,
+      nextCenter: event.nextCenter,
+      boardName: event.boardName,
+      user: event.center,
+      sentPoints: Number(event.sentPoints ?? 0),
+      receivedPoints: Number(event.receivedPoints ?? 0),
+      totalPoints: Number(event.receivedPoints ?? 0),
+      timestamp: Number(event.timestamp ?? Date.now())
+    }));
+
+    return {
+      centerUser: remote?.center_username ?? "",
+      entriesThisCycle: Number(remote?.entries_this_cycle ?? 0),
+      cycleParticipants: entries.map(entry => entry.username).filter(Boolean),
+      numberQueues,
+      completedCycles: Number(remote?.completed_cycles ?? 0),
+      centerPoints: Number(remote?.center_points ?? 0),
+      history
+    };
+  });
+
+  boardState.unlockedThrough = highestUnlockedIndex;
+  renderTables();
+}
+
 async function recordPlanActivity(index, eventType, attachment = null) {
   if (!currentUser || !schemaReady) return;
   const { error } = await supabaseClient.from("plan_activity_events").insert({
@@ -550,7 +618,7 @@ function setSignedOutView() {
   document.querySelector("#profile-contact-status").textContent = "";
   document.querySelector("#leaderboard-opt-in").checked = false;
   referralsCache = [];
-  renderDashboardSummary();
+  resetLocalBoardsState();
   selectedSupportThreadId = null;
   selectedAdminThreadId = null;
   selectedAdminThreadStatus = null;
@@ -640,6 +708,7 @@ async function applySession(session) {
   renderRoute();
   try {
     await loadProfile(session.user);
+    await loadBoardsState();
     await loadActiveRouteData();
     await redeemSupportInvitation();
   } catch (error) {
@@ -1602,6 +1671,7 @@ document.querySelector("#admin-plan-activity-rows").addEventListener("click", as
     if (error) throw error;
     if (confirmed !== true) throw new Error(t("This entry is not pending or has no file for this board."));
     status.textContent = t("Entry accepted.");
+    await loadBoardsState();
     await loadAdminPlanActivity();
   } catch (error) {
     console.error("Could not accept plan entry.", error);
