@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Member area</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
   </head>
   <body>
     <header class="site-header">
@@ -15,15 +15,15 @@
         <span>TrustGift</span>
       </a>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="public-only" href="#levels">The 5 tables</a>
-        <a class="public-only" href="#how-it-works">How it works</a>
-        <a class="public-only" href="#payments">Payments</a>
-        <a class="public-only" href="#security">Security</a>
-        <a href="#leaderboard"><span class="dashboard-only">♧&nbsp; </span>Leaderboard</a>
+        <a class="dashboard-only" href="#levels">The 5 tables</a>
+        <a class="dashboard-only" href="#how-it-works">How it works</a>
+        <a class="dashboard-only" href="#payments">Payments</a>
+        <a class="dashboard-only" href="#security">Security</a>
+        <a class="dashboard-only" href="#leaderboard">♧&nbsp; Leaderboard</a>
         <a class="dashboard-only" href="#dashboard">▦&nbsp; Dashboard</a>
         <a class="dashboard-only" href="#gifts">♙&nbsp; Gifts</a>
         <a class="dashboard-only" href="#referrals">♧&nbsp; Referrals</a>
-        <a href="#support">◎&nbsp; Support</a>
+        <a class="dashboard-only" href="#support">◎&nbsp; Support</a>
         <a class="support-agent-only" id="support-admin-link" href="#support-admin" hidden>▤&nbsp; Support inbox</a>
         <a class="admin-only" id="admin-tools-link" href="#admin-tools" hidden>⚙&nbsp; Admin</a>
         <a class="dashboard-only" href="#profile">♙&nbsp; Profile</a>
@@ -49,76 +49,78 @@
 
     <main>
       <section id="dashboard-view" class="view">
-        <section class="welcome-panel">
-          <div class="welcome-copy">
-            <span class="eyebrow">MEMBER AREA</span>
-            <h1 id="welcome-heading">Welcome to TrustGift</h1>
-            <p class="member-links">
-              <span id="profile-full-name">Member</span>
-              <strong id="profile-username" data-i18n-ignore>@member</strong>
-              <a href="#journey">See my public journey</a>
-              <a href="#profile">Edit my profile</a>
-              <a href="#referrals">My referrals</a>
-            </p>
-            <p class="microcopy">Your name is only visible to you. Other members only see your username.</p>
-            <p class="motto">« Together, we achieve more »</p>
-          </div>
-          <div class="referral-strip">
-            <p><strong>Your referral link:</strong> Invite friends with your personal code.</p>
-            <div class="copy-link">
-              <code id="referral-link">Sign in to view your referral link</code>
-              <button class="button copy-button" type="button">▢&nbsp; Copy</button>
+        <div class="member-only-content">
+          <section class="welcome-panel">
+            <div class="welcome-copy">
+              <span class="eyebrow">MEMBER AREA</span>
+              <h1 id="welcome-heading">Welcome to TrustGift</h1>
+              <p class="member-links">
+                <span id="profile-full-name">Member</span>
+                <strong id="profile-username" data-i18n-ignore>@member</strong>
+                <a href="#journey">See my public journey</a>
+                <a href="#profile">Edit my profile</a>
+                <a href="#referrals">My referrals</a>
+              </p>
+              <p class="microcopy">Your name is only visible to you. Other members only see your username.</p>
+              <p class="motto">« Together, we achieve more »</p>
             </div>
-          </div>
-        </section>
+            <div class="referral-strip">
+              <p><strong>Your referral link:</strong> Invite friends with your personal code.</p>
+              <div class="copy-link">
+                <code id="referral-link">Sign in to view your referral link</code>
+                <button class="button copy-button" type="button">▢&nbsp; Copy</button>
+              </div>
+            </div>
+          </section>
 
-        <section class="dashboard-overview" aria-labelledby="dashboard-overview-title">
-          <div class="dashboard-overview-heading">
-            <div>
-              <h2 id="dashboard-overview-title">Dashboard</h2>
-              <p>Account activity and board progress</p>
+          <section class="dashboard-overview" aria-labelledby="dashboard-overview-title">
+            <div class="dashboard-overview-heading">
+              <div>
+                <h2 id="dashboard-overview-title">Dashboard</h2>
+                <p>Account activity and board progress</p>
+              </div>
             </div>
-          </div>
-          <div class="dashboard-metrics">
-            <article class="dashboard-metric metric-yellow">
-              <span class="dashboard-metric-icon" aria-hidden="true">▦</span>
-              <h3 class="dashboard-metric-label">ACTIVE BOARDS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-active-boards">1</strong>
-              <small class="dashboard-metric-note" id="dashboard-active-boards-note">4 available</small>
-            </article>
-            <article class="dashboard-metric metric-teal">
-              <span class="dashboard-metric-icon" aria-hidden="true">♧</span>
-              <h3 class="dashboard-metric-label">MY DIRECTS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-directs">0</strong>
-              <small class="dashboard-metric-note">Direct network</small>
-            </article>
-            <article class="dashboard-metric metric-red">
-              <span class="dashboard-metric-icon" aria-hidden="true">♡</span>
-              <h3 class="dashboard-metric-label">CONTRIBUTIONS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-contributions">$0</strong>
-              <small class="dashboard-metric-note">Recorded board entries</small>
-            </article>
-            <article class="dashboard-metric metric-blue">
-              <span class="dashboard-metric-icon" aria-hidden="true">▣</span>
-              <h3 class="dashboard-metric-label">AVAILABLE BALANCE</h3>
-              <strong class="dashboard-metric-value" id="dashboard-balance">$0</strong>
-              <small class="dashboard-metric-note">Direct payout integration pending setup.</small>
-            </article>
-            <article class="dashboard-metric metric-yellow">
-              <span class="dashboard-metric-icon" aria-hidden="true">↗</span>
-              <h3 class="dashboard-metric-label">NEXT BOARD PROGRESS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-next-progress">0/4</strong>
-              <small class="dashboard-metric-note" id="dashboard-next-note">4 more entries to unlock Prata.</small>
-            </article>
-            <article class="dashboard-metric metric-green">
-              <span class="dashboard-metric-icon" aria-hidden="true">◇</span>
-              <h3 class="dashboard-metric-label">CREDITS</h3>
-              <strong class="dashboard-metric-value" id="dashboard-credits">$0</strong>
-              <small class="dashboard-metric-note">Center credits recorded on completed entries.</small>
-            </article>
-          </div>
-          <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
-        </section>
+            <div class="dashboard-metrics">
+              <article class="dashboard-metric metric-yellow">
+                <span class="dashboard-metric-icon" aria-hidden="true">▦</span>
+                <h3 class="dashboard-metric-label">ACTIVE BOARDS</h3>
+                <strong class="dashboard-metric-value" id="dashboard-active-boards">1</strong>
+                <small class="dashboard-metric-note" id="dashboard-active-boards-note">4 available</small>
+              </article>
+              <article class="dashboard-metric metric-teal">
+                <span class="dashboard-metric-icon" aria-hidden="true">♧</span>
+                <h3 class="dashboard-metric-label">MY DIRECTS</h3>
+                <strong class="dashboard-metric-value" id="dashboard-directs">0</strong>
+                <small class="dashboard-metric-note">Direct network</small>
+              </article>
+              <article class="dashboard-metric metric-red">
+                <span class="dashboard-metric-icon" aria-hidden="true">♡</span>
+                <h3 class="dashboard-metric-label">CONTRIBUTIONS</h3>
+                <strong class="dashboard-metric-value" id="dashboard-contributions">$0</strong>
+                <small class="dashboard-metric-note">Recorded board entries</small>
+              </article>
+              <article class="dashboard-metric metric-blue">
+                <span class="dashboard-metric-icon" aria-hidden="true">▣</span>
+                <h3 class="dashboard-metric-label">AVAILABLE BALANCE</h3>
+                <strong class="dashboard-metric-value" id="dashboard-balance">$0</strong>
+                <small class="dashboard-metric-note">Direct payout integration pending setup.</small>
+              </article>
+              <article class="dashboard-metric metric-yellow">
+                <span class="dashboard-metric-icon" aria-hidden="true">↗</span>
+                <h3 class="dashboard-metric-label">NEXT BOARD PROGRESS</h3>
+                <strong class="dashboard-metric-value" id="dashboard-next-progress">0/4</strong>
+                <small class="dashboard-metric-note" id="dashboard-next-note">4 more entries to unlock Prata.</small>
+              </article>
+              <article class="dashboard-metric metric-green">
+                <span class="dashboard-metric-icon" aria-hidden="true">◇</span>
+                <h3 class="dashboard-metric-label">CREDITS</h3>
+                <strong class="dashboard-metric-value" id="dashboard-credits">$0</strong>
+                <small class="dashboard-metric-note">Center credits recorded on completed entries.</small>
+              </article>
+            </div>
+            <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
+          </section>
+        </div>
 
         <section class="levels-section" id="levels">
           <div class="section-heading">
@@ -515,6 +517,6 @@
     <script src="supabase-config.js?v=1"></script>
     <script src="translations.js?v=10"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=15"></script>
+    <script src="app.js?v=16"></script>
   </body>
 </html>

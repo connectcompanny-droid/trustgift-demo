@@ -49,6 +49,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .authenticated .dashboard-only { display: inline-flex !important; }
 .authenticated .main-nav .dashboard-only { display: inline-block !important; }
 .authenticated .main-nav .public-only { display: none; }
+.member-only-content { display: none; }
+.authenticated .member-only-content { display: block; }
 .admin-only { display: none !important; }
 .trustgift-admin .admin-only:not([hidden]) { display: inline-flex !important; }
 .trustgift-admin .main-nav .admin-only:not([hidden]) { display: inline-block !important; }

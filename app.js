@@ -463,6 +463,7 @@ const dashboardView = document.querySelector("#dashboard-view");
 const joinView = document.querySelector("#join-view");
 const signinView = document.querySelector("#signin-view");
 const pageViews = {
+  home: dashboardView,
   dashboard: dashboardView,
   gifts: document.querySelector("#gifts-view"),
   referrals: document.querySelector("#referrals-view"),
@@ -478,6 +479,7 @@ const pageViews = {
   terms: document.querySelector("#terms-view"),
   privacy: document.querySelector("#privacy-view")
 };
+const publicRoutes = new Set(["join", "signin", "password-recovery", "password-reset", "terms", "privacy"]);
 const toast = document.querySelector(".toast");
 const referralCodeInput = document.querySelector('[name="referralCode"]');
 const referralFromUrl = new URLSearchParams(location.search).get("ref");
@@ -491,6 +493,7 @@ if (referralFromUrl) referralCodeInput.value = referralFromUrl.toUpperCase();
 let supabaseClient = null;
 let schemaReady = false;
 let currentUser = null;
+let authReady = false;
 let currentProfile = null;
 let toastTimer;
 let authRedirectUrl = "";
@@ -523,18 +526,36 @@ function showToast(message) {
 }
 
 function renderRoute() {
-  const requestedRoute = location.hash.slice(1) || "dashboard";
-  let route = Object.hasOwn(pageViews, requestedRoute) ? requestedRoute : "dashboard";
-  if (route !== "support-admin") stopSupportInboxUpdates();
-  if (route === "support-admin" && !canManageSupportInbox()) route = "support";
-  if (route === "admin-tools" && !isTrustGiftAdmin()) route = "dashboard";
+  const requestedRoute = location.hash.slice(1);
+  const isSectionAnchor = Boolean(requestedRoute)
+    && !Object.hasOwn(pageViews, requestedRoute)
+    && Boolean(document.getElementById(requestedRoute));
+  let route = isSectionAnchor
+    ? "home"
+    : Object.hasOwn(pageViews, requestedRoute)
+      ? requestedRoute
+      : currentUser ? "dashboard" : "signin";
+  if (!currentUser && !publicRoutes.has(route)) route = "signin";
+  if (route === "support-admin" && !canManageSupportInbox()) {
+    route = currentUser ? "support" : "signin";
+  }
+  if (route === "admin-tools" && !isTrustGiftAdmin()) {
+    route = currentUser ? "dashboard" : "signin";
+  }
+  if (authReady && requestedRoute && route !== requestedRoute
+      && (!isSectionAnchor || route === "signin")) {
+    const redirectUrl = new URL(window.location.href);
+    redirectUrl.hash = route;
+    window.history.replaceState(null, "", redirectUrl.toString());
+  }
   const isJoin = route === "join";
   const isSignin = route === "signin";
-  Object.entries(pageViews).forEach(([name, view]) => {
-    view.hidden = name !== route;
+  Object.values(pageViews).forEach(view => {
+    view.hidden = true;
   });
+  pageViews[route].hidden = false;
 
-  body.classList.toggle("view-dashboard", route === "dashboard");
+  body.classList.toggle("view-dashboard", route === "home" || route === "dashboard");
   body.classList.toggle("auth-view", isJoin || isSignin || route === "password-recovery" || route === "password-reset");
   body.classList.toggle("authenticated", Boolean(currentUser));
   body.classList.toggle("support-agent", isSupportAgent());
@@ -543,6 +564,7 @@ function renderRoute() {
   document.querySelector("#admin-tools-link").hidden = !isTrustGiftAdmin();
   document.querySelector("#support-invite-notice").hidden = !(isJoin && pendingSupportInviteToken);
   const titles = {
+    home: "TrustGift",
     dashboard: "TrustGift — Member area",
     gifts: "Gifts & rewards — TrustGift",
     referrals: "My referrals — TrustGift",
@@ -564,7 +586,7 @@ function renderRoute() {
   });
   document.querySelector(".main-nav").classList.remove("open");
   document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
-  window.scrollTo(0, 0);
+  if (!isSectionAnchor) window.scrollTo(0, 0);
 }
 
 document.addEventListener("trustgift-language-change", () => {
@@ -814,6 +836,7 @@ async function initializeSupabase() {
 
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
+    authReady = true;
     await applySession(data.session);
     if (passwordRecoveryRedirect) {
       passwordRecoveryRedirect = false;

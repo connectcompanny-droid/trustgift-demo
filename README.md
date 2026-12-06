@@ -17,6 +17,8 @@ no payment is collected, and no payout or level-queue rules are active.
    - [`supabase/migrations/20261202212400_plan_activity_admin.sql`](./supabase/migrations/20261202212400_plan_activity_admin.sql)
    - [`supabase/migrations/20261202214500_confirm_demo_plan_entries.sql`](./supabase/migrations/20261202214500_confirm_demo_plan_entries.sql)
    - [`supabase/migrations/20261202214600_accept_demo_entries_after_file.sql`](./supabase/migrations/20261202214600_accept_demo_entries_after_file.sql)
+   - [`supabase/migrations/20261205001000_production_boards_and_entries.sql`](./supabase/migrations/20261205001000_production_boards_and_entries.sql)
+   - [`supabase/migrations/20261206100000_require_auth_for_member_content.sql`](./supabase/migrations/20261206100000_require_auth_for_member_content.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -48,11 +50,11 @@ account:
    update auth.users
    set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
      || '{"trustgift_admin": true, "support_agent": true}'::jsonb
-   where lower(email) = lower('first-admin@example.com');
+   where lower(email) = lower(trustgifts00@gmail.com');
 
    insert into public.support_agents (user_id)
    select id from auth.users
-   where lower(email) = lower('first-admin@example.com')
+   where lower(email) = lower(trustgifts00@gmail.com')
    on conflict (user_id) do nothing;
    ```
 
@@ -100,6 +102,11 @@ retention details before public commercial use.
 
 ## Connected workflows
 
+- **Access control:** Only sign-up, sign-in, password recovery, and legal pages
+  are available without signing in. Boards, leaderboard, dashboard, profile,
+  referrals, gifts, and support require an authenticated account; support
+  administration and administrator tools also require their respective roles.
+  Frontend routing and Supabase grants/RLS both restrict private content.
 - **Authentication and profile:** Supabase Auth manages accounts and email
   confirmation. Profiles, contact details, accepted legal-text versions, and
   payment-method preferences are stored in the database with row-level
