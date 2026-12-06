@@ -2133,7 +2133,7 @@ document.querySelectorAll(".show-password").forEach(button => button.addEventLis
 }));
 
 const joinForm = document.querySelector("#join-form");
-const createAccount = document.querySelector(".create-account");
+const createAccount = joinForm.querySelector('button[type="submit"]');
 const terms = [...document.querySelectorAll(".check-row input")];
 function updateSubmitState() {
   const termsAccepted = terms.every(input => input.checked);
@@ -2146,12 +2146,23 @@ function updateSubmitState() {
     && (!joinForm.elements.whatsapp.value.trim() || joinForm.elements.whatsappCountry.value);
   const ready = termsAccepted && inputsValid && passwordValid && contactsValid;
 
-  createAccount.disabled = !termsAccepted;
+  createAccount.disabled = !ready;
   createAccount.classList.toggle("ready", ready);
 }
 joinForm.addEventListener("input", updateSubmitState);
 joinForm.addEventListener("change", updateSubmitState);
 updateSubmitState();
+
+const signinForm = document.querySelector("#signin-form");
+const signinSubmit = signinForm.querySelector('button[type="submit"]');
+function updateSigninSubmitState() {
+  const ready = signinForm.checkValidity();
+  signinSubmit.disabled = !ready;
+  signinSubmit.classList.toggle("ready", ready);
+}
+signinForm.addEventListener("input", updateSigninSubmitState);
+signinForm.addEventListener("change", updateSigninSubmitState);
+updateSigninSubmitState();
 
 joinForm.addEventListener("submit", event => {
   event.preventDefault();
@@ -2226,7 +2237,7 @@ joinForm.addEventListener("submit", event => {
   });
 });
 
-document.querySelector("#signin-form").addEventListener("submit", async event => {
+signinForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (!supabaseClient) {
     showToast("Connect Supabase before signing in.");
@@ -2237,9 +2248,8 @@ document.querySelector("#signin-form").addEventListener("submit", async event =>
     return;
   }
 
-  const formData = new FormData(event.currentTarget);
-  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
-  submitButton.disabled = true;
+  const formData = new FormData(signinForm);
+  signinSubmit.disabled = true;
   setAuthStatus("signin-status", "Signing in…");
   try {
     const { error } = await supabaseClient.auth.signInWithPassword({
@@ -2253,7 +2263,7 @@ document.querySelector("#signin-form").addEventListener("submit", async event =>
     setAuthStatus("signin-status", authErrorMessage(error));
     showToast(`Could not sign in: ${authErrorMessage(error)}`);
   } finally {
-    submitButton.disabled = false;
+    updateSigninSubmitState();
   }
 });
 
