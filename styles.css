@@ -209,8 +209,8 @@ h1, h2, p { margin-top: 0; }
 .join-card { width: min(576px, 100%); margin: 0 auto; padding: 28px 16px 24px; border: 1px solid #202124; border-radius: 20px; background: #090a0c; }
 .form-intro { margin-bottom: 32px; text-align: center; }
 .form-icon { display: grid; width: 48px; height: 48px; place-items: center; margin: 0 auto 12px; border: 1px solid #485e00; border-radius: 16px; color: var(--lime); background: #171d09; font-size: 23px; }
-.form-intro h1 { margin-bottom: 4px; font-size: 25px; letter-spacing: -.45px; }
-.form-intro p { margin: 0; color: #91a1bb; font-size: 13px; }
+.form-intro h1 { margin-bottom: 4px; font-size: 25px; letter-spacing: -.45px; line-height: 1.25; text-wrap: balance; }
+.form-intro p { margin: 0; color: #91a1bb; font-size: 13px; line-height: 1.5; }
 .join-card label:not(.check-row):not(.terms-title) { display: block; margin-bottom: 15px; color: #e1e4e9; font-size: 12px; font-weight: 700; }
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .join-card input:not([type="checkbox"]), .join-card select { width: 100%; height: 47px; margin-top: 7px; padding: 0 13px; outline: none; border: 1px solid #2a2b2f; border-radius: 13px; color: #eef0f3; background: #08090b; font-size: 14px; font-weight: 400; }
@@ -218,6 +218,7 @@ h1, h2, p { margin-top: 0; }
 .join-card input:focus, .join-card select:focus { border-color: #6f9300; box-shadow: 0 0 0 3px #a9df0018; }
 .join-card .field-hint { margin: -10px 0 16px; font-weight: 400; }
 .join-card .field-row .field-hint { margin: 4px 0 0; }
+.join-card .auth-status { margin: 8px 0 16px; overflow-wrap: anywhere; text-align: center; line-height: 1.5; }
 .password-field { position: relative; }
 .password-field input { padding-right: 40px !important; }
 .show-password { position: absolute; top: 18px; right: 10px; border: 0; color: #89909d; background: transparent; cursor: pointer; }
@@ -256,7 +257,7 @@ h1, h2, p { margin-top: 0; }
 .create-account { width: 100%; min-height: 48px; border-color: #26272a; color: #7d8492; background: #252629; }
 .create-account.ready:not(:disabled) { border-color: var(--lime); color: #111; background: var(--lime); }
 .create-account:disabled { cursor: not-allowed; opacity: .8; }
-.signin-prompt { margin: 22px 0 0; color: #9baac0; text-align: center; font-size: 12px; }
+.signin-prompt { margin: 22px 0 0; color: #9baac0; text-align: center; font-size: 12px; line-height: 1.5; }
 
 .page-view { padding: 0 0 36px; }
 .page-view[hidden], .view[hidden] { display: none; }
