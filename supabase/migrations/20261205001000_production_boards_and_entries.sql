@@ -380,3 +380,21 @@ $$;
 
 revoke all on function public.member_workflows_ready() from public;
 grant execute on function public.member_workflows_ready() to anon, authenticated;
+alter table public.plan_activity_events
+  drop constraint if exists plan_activity_attachment_details;
+
+alter table public.plan_activity_events
+  add constraint plan_activity_attachment_details check (
+    (
+      event_type = 'attachment_submitted'
+      and attachment_path is not null
+      and attachment_name is not null
+      and attachment_mime is not null
+    )
+    or (
+      event_type in ('plan_selected', 'entry_requested')
+      and attachment_path is null
+      and attachment_name is null
+      and attachment_mime is null
+    )
+  );
