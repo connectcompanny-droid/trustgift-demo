@@ -14,7 +14,6 @@ const grid = document.querySelector("#levels-grid");
 const boardState = {
   unlockedThrough: 0,
   activeBoardIndex: null,
-  pendingEntryIndex: null,
   tables: levels.map(() => ({
     centerUser: "",
     entriesThisCycle: 0,
@@ -46,7 +45,6 @@ function formatTimestamp(timestamp) {
 function resetLocalBoardsState() {
   boardState.unlockedThrough = 0;
   boardState.activeBoardIndex = null;
-  boardState.pendingEntryIndex = null;
   boardState.tables = levels.map(() => ({
     centerUser: "",
     entriesThisCycle: 0,
@@ -258,45 +256,19 @@ function renderTables() {
 function renderPlanAttachment(index) {
   return `<div class="plan-proof-card">
     <div>
-      <strong>${t("Attach a file for Support")}</strong>
-      <p>${t("Add a photo or PDF up to 8 MB. It will be sent privately to Support with this plan name for review.")}</p>
+      <strong>${t("Add a proof for this entry")}</strong>
+      <p>${t("Choose a photo or PDF up to 8 MB. It will be uploaded privately and sent with your entry request for review.")}</p>
     </div>
     <label class="button plan-proof-select" for="plan-proof-file-${index}">${t("Add a file")}
       <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
     </label>
     <small data-plan-proof-name>${t("No file selected.")}</small>
-    <button class="button level-action" type="button" data-send-plan-attachment="${index}" disabled>${t("Send file to Support")}</button>
+    <a class="plan-proof-preview" data-plan-proof-preview target="_blank" rel="noopener noreferrer" hidden>
+      <img data-plan-proof-image alt="${t("Preview of selected proof")}" hidden>
+    </a>
+    <button class="button level-action" type="button" data-send-plan-attachment="${index}" disabled>${t("Send proof and request entry")}</button>
     <p class="plan-proof-status" data-plan-proof-status role="status"></p>
   </div>`;
-}
-
-function renderEntryReview(index) {
-  const level = levels[index];
-  const table = boardState.tables[index];
-  const nextPosition = table.entriesThisCycle + 1;
-  const positions = Array.from({ length: boardNumberCount }, (_, numberIndex) =>
-    `<li><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${t("Place #{number}", { number: nextPosition })}</strong></li>`
-  ).join("");
-
-  return `<section class="demo-entry-review" tabindex="-1" aria-labelledby="demo-entry-review-title">
-    <div class="demo-entry-review-heading">
-      <h4 id="demo-entry-review-title">${t("Review your entry request")}</h4>
-      <p>${t("Confirming records your entry request for review and attaches your proof if selected.")}</p>
-    </div>
-    <div class="demo-entry-review-details">
-      <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
-      <div><span>${t("Entry value")}</span><strong>${formatNumber(formatPoints(level.amount))}</strong></div>
-    </div>
-    ${renderPlanAttachment(index)}
-    <div class="demo-entry-review-positions">
-      <h5>${t("Next available positions")}</h5>
-      <ul>${positions}</ul>
-    </div>
-    <div class="demo-entry-actions">
-      <button class="button demo-entry-cancel" type="button" data-cancel-demo-entry>${t("Back to board")}</button>
-      <button class="button level-action" type="button" data-confirm-demo-entry="${index}">${t("Submit entry request")}</button>
-    </div>
-  </section>`;
 }
 
 function renderBoard(index) {
@@ -329,13 +301,10 @@ function renderBoard(index) {
       <ol class="demo-board-places">${positions}</ol>
     </section>`;
   }).join("");
-  const joinSection = boardState.pendingEntryIndex === index
-    ? renderEntryReview(index)
-    : `<section class="demo-join-board">
+  const joinSection = `<section class="demo-join-board">
       <h4>${t("Join this board")}</h4>
-      <p>${t("Attach a proof file if required and submit your entry request for administrator review.")}</p>
+      <p>${t("A proof is required before your request can be reviewed. Select a file and send it below.")}</p>
       ${renderPlanAttachment(index)}
-      <button class="button level-action" type="button" data-demo-entry="${index}">${t("Request board entry")}</button>
     </section>`;
 
   grid.innerHTML = `<article class="level-card active-level demo-board-card">
@@ -367,21 +336,6 @@ function renderBoard(index) {
   </article>`;
 }
 
-async function submitEntryRequest(index) {
-  const table = boardState.tables[index];
-  if (!table || index > boardState.unlockedThrough) return;
-  if (!currentUser || !schemaReady) {
-    showToast(t("Sign in before submitting a board entry request."));
-    location.hash = "#signin";
-    return;
-  }
-  await ensurePendingPlanEntry(index);
-  boardState.pendingEntryIndex = null;
-  showToast(t("Entry request recorded. Awaiting administrator review."));
-  renderTables();
-  grid.querySelector(`[data-demo-entry="${index}"]`)?.focus();
-}
-
 grid.addEventListener("click", event => {
   const sendPlanAttachmentButton = event.target.closest("[data-send-plan-attachment]");
   if (sendPlanAttachmentButton) {
@@ -403,37 +357,8 @@ grid.addEventListener("click", event => {
   if (event.target.closest("[data-back-demo-tables]")) {
     const previousBoardIndex = boardState.activeBoardIndex;
     boardState.activeBoardIndex = null;
-    boardState.pendingEntryIndex = null;
     renderTables();
     grid.querySelector(`[data-open-demo-board="${previousBoardIndex}"]`)?.focus();
-    return;
-  }
-  const confirmButton = event.target.closest("[data-confirm-demo-entry]");
-  if (confirmButton) {
-    const index = Number(confirmButton.dataset.confirmDemoEntry);
-    if (boardState.pendingEntryIndex !== index) return;
-    confirmButton.disabled = true;
-    submitEntryRequest(index).catch(error => {
-      console.error("Could not record plan entry request.", error);
-      showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
-      confirmButton.disabled = false;
-    });
-    return;
-  }
-  if (event.target.closest("[data-cancel-demo-entry]")) {
-    const index = boardState.pendingEntryIndex;
-    boardState.pendingEntryIndex = null;
-    renderTables();
-    grid.querySelector(`[data-demo-entry="${index}"]`)?.focus();
-    return;
-  }
-  const entryButton = event.target.closest("[data-demo-entry]");
-  if (entryButton) {
-    const index = Number(entryButton.dataset.demoEntry);
-    if (index > boardState.unlockedThrough) return;
-    boardState.pendingEntryIndex = index;
-    renderTables();
-    grid.querySelector(".demo-entry-review")?.focus();
   }
 });
 
@@ -443,7 +368,13 @@ grid.addEventListener("change", event => {
   const proofCard = fileInput.closest(".plan-proof-card");
   const status = proofCard.querySelector("[data-plan-proof-status]");
   const selectedFile = fileInput.files[0];
-  if (selectedFile && (!acceptedAttachmentTypes.includes(selectedFile.type) || selectedFile.size > 8 * 1024 * 1024)) {
+  const previewLink = proofCard.querySelector("[data-plan-proof-preview]");
+  const previewImage = proofCard.querySelector("[data-plan-proof-image]");
+  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
+  delete previewImage.dataset.objectUrl;
+  previewLink.hidden = true;
+  previewImage.hidden = true;
+  if (selectedFile && (!getAttachmentMimeType(selectedFile) || selectedFile.size > 8 * 1024 * 1024)) {
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
     proofCard.querySelector("[data-send-plan-attachment]").disabled = true;
@@ -452,6 +383,14 @@ grid.addEventListener("change", event => {
   }
   proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
   proofCard.querySelector("[data-send-plan-attachment]").disabled = !selectedFile;
+  if (selectedFile && getAttachmentMimeType(selectedFile).startsWith("image/")) {
+    const objectUrl = URL.createObjectURL(selectedFile);
+    previewImage.src = objectUrl;
+    previewImage.dataset.objectUrl = objectUrl;
+    previewImage.hidden = false;
+    previewLink.href = objectUrl;
+    previewLink.hidden = false;
+  }
   status.textContent = "";
 });
 
@@ -992,6 +931,21 @@ const sendSupportMessage = document.querySelector("#send-support-message");
 const supportAttachment = document.querySelector("#support-attachment");
 const supportStatus = document.querySelector("#support-status");
 const acceptedAttachmentTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"];
+
+function getAttachmentMimeType(file) {
+  if (acceptedAttachmentTypes.includes(file.type)) return file.type;
+  if (file.type) return null;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  return ({
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    gif: "image/gif",
+    webp: "image/webp",
+    pdf: "application/pdf"
+  })[extension] ?? null;
+}
+
 supportMessage.addEventListener("input", () => {
   sendSupportMessage.disabled = supportMessage.value.trim().length === 0 && !supportAttachment.files[0];
 });
@@ -1098,63 +1052,59 @@ async function submitPlanAttachment(index, button) {
   const status = proofCard?.querySelector("[data-plan-proof-status]");
   const file = fileInput?.files[0];
   if (!file || !levels[index]) return;
+  const mimeType = getAttachmentMimeType(file);
+  if (!mimeType || file.size > 8 * 1024 * 1024) {
+    status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    return;
+  }
   if (!currentUser) {
-    showToast(t("Sign in before sending an attachment to Support."));
+    showToast(t("Sign in before submitting an entry request."));
     location.hash = "#signin";
     return;
   }
   if (!supabaseClient || !schemaReady) {
-    status.textContent = t("Support is unavailable until the database is configured.");
+    status.textContent = t("Entry requests are unavailable until the database is configured.");
     return;
   }
 
   button.disabled = true;
-  status.textContent = t("Sending attachment securely…");
+  status.textContent = t("Uploading proof and submitting entry request…");
   let uploadedPath = null;
   let activityRecorded = false;
   let entryRequestReady = false;
   try {
-    const threadId = await ensureSupportThread();
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
-    uploadedPath = `${currentUser.id}/${threadId}/${crypto.randomUUID()}-${safeName}`;
+    uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${crypto.randomUUID()}-${safeName}`;
     const { error: uploadError } = await supabaseClient.storage
       .from("support-attachments")
-      .upload(uploadedPath, file, { contentType: file.type, upsert: false });
+      .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
     if (uploadError) throw uploadError;
 
     await recordPlanActivity(index, "attachment_submitted", {
       path: uploadedPath,
       name: file.name,
-      mime: file.type
+      mime: mimeType
     });
     activityRecorded = true;
     entryRequestReady = await ensurePendingPlanEntry(index);
-    const { error } = await supabaseClient.from("support_messages").insert({
-      thread_id: threadId,
-      sender_id: currentUser.id,
-      body: t("Attachment sent for the {plan} plan (value: {amount}).", {
-        plan: levels[index].name,
-        amount: formatNumber(levels[index].amount)
-      }),
-      attachment_path: uploadedPath,
-      attachment_name: file.name,
-      attachment_mime: file.type
-    });
-    if (error) throw error;
+    if (!entryRequestReady) throw new Error(t("Could not create an entry request."));
+    const previewImage = proofCard.querySelector("[data-plan-proof-image]");
+    if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
+    proofCard.querySelector("[data-plan-proof-preview]").hidden = true;
+    previewImage.hidden = true;
+    delete previewImage.dataset.objectUrl;
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-    status.textContent = t("File sent. Your entry request is awaiting administrator review.");
+    status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
   } catch (error) {
     if (uploadedPath && !activityRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
       if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
     }
-    console.error("Could not send plan attachment to Support.", error);
+    console.error("Could not upload proof and submit a plan entry request.", error);
     status.textContent = activityRecorded
-      ? entryRequestReady
-        ? t("File saved in the admin area, but could not appear in Support: {error}", { error: authErrorMessage(error) })
-        : t("File saved, but could not create an entry request: {error}", { error: authErrorMessage(error) })
-      : t("Could not send attachment: {error}", { error: authErrorMessage(error) });
+      ? t("Proof uploaded but entry request could not be created: {error}", { error: authErrorMessage(error) })
+      : t("Could not upload proof: {error}", { error: authErrorMessage(error) });
   } finally {
     button.disabled = !fileInput.files[0];
   }

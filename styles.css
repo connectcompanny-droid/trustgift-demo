@@ -146,6 +146,9 @@ h1, h2, p { margin-top: 0; }
 .plan-proof-card > div p, .plan-proof-card > small, .plan-proof-status { margin: 4px 0 0; color: #9aa3b1; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .plan-proof-select { width: 100%; }
 .plan-proof-card .level-action { width: 100%; margin: 0; }
+.plan-proof-preview { display: block; width: min(100%, 360px); max-height: 220px; overflow: hidden; border: 1px solid #35373d; border-radius: 12px; background: #08090b; }
+.plan-proof-preview[hidden], .plan-proof-preview img[hidden] { display: none; }
+.plan-proof-preview img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .plan-proof-status:empty { display: none; }
 .demo-entry-review { display: grid; gap: 13px; padding: 16px; border: 1px solid #536e16; border-radius: 17px; background: linear-gradient(145deg, #12180b, #090a0c 72%); scroll-margin-top: 90px; }
 .demo-entry-review-heading { display: grid; gap: 8px; }
