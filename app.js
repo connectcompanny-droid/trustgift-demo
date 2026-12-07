@@ -1481,6 +1481,165 @@ async function loadAdminSupportSummary() {
   }
 }
 
+function createAdminEntryRequestCard(request, proofUrl, proofError) {
+  const card = document.createElement("article");
+  card.className = "admin-entry-request-card";
+  card.setAttribute("role", "listitem");
+
+  const fullName = [request.first_name, request.last_name].filter(Boolean).join(" ");
+  const displayName = fullName || (request.username ? `@${request.username}` : t("Member"));
+  const info = document.createElement("div");
+  info.className = "admin-entry-request-info";
+
+  const heading = document.createElement("div");
+  heading.className = "admin-entry-request-heading";
+  const identity = document.createElement("div");
+  const name = document.createElement("h4");
+  name.textContent = displayName;
+  identity.append(name);
+  if (request.username && fullName) {
+    const username = document.createElement("small");
+    username.textContent = `@${request.username}`;
+    identity.append(username);
+  }
+  const badge = document.createElement("span");
+  badge.className = "admin-entry-request-status";
+  badge.textContent = t(proofUrl ? "Awaiting review" : proofError ? "Proof link unavailable" : "Waiting for proof");
+  heading.append(identity, badge);
+  info.append(heading);
+
+  const details = document.createElement("div");
+  details.className = "admin-entry-request-details";
+  [
+    [t("Email"), request.email || t("Unavailable")],
+    [t("Board"), levels.find(level => level.key === request.plan_key)?.name ?? request.plan_key],
+    [
+      t("Requested"),
+      new Date(request.requested_at).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
+    ]
+  ].forEach(([labelText, valueText]) => {
+    const detail = document.createElement("div");
+    detail.className = "admin-entry-request-detail";
+    const label = document.createElement("span");
+    label.textContent = labelText;
+    const value = document.createElement("strong");
+    value.textContent = valueText;
+    detail.append(label, value);
+    details.append(detail);
+  });
+  info.append(details);
+
+  const proof = document.createElement("div");
+  proof.className = "admin-entry-proof";
+  const proofHeading = document.createElement("strong");
+  proofHeading.textContent = t("Proof");
+  proof.append(proofHeading);
+  if (proofUrl) {
+    if (request.attachment_mime?.startsWith("image/")) {
+      const preview = document.createElement("a");
+      preview.className = "admin-entry-proof-image";
+      preview.href = proofUrl;
+      preview.target = "_blank";
+      preview.rel = "noopener noreferrer";
+      preview.setAttribute("aria-label", t("Open proof image: {name}", {
+        name: request.attachment_name || t("Open attachment")
+      }));
+      const image = document.createElement("img");
+      image.src = proofUrl;
+      image.alt = t("Proof image from {name}", { name: displayName });
+      image.loading = "lazy";
+      preview.append(image);
+      proof.append(preview);
+    }
+    const fileLink = document.createElement("a");
+    fileLink.href = proofUrl;
+    fileLink.target = "_blank";
+    fileLink.rel = "noopener noreferrer";
+    fileLink.textContent = t("Open proof: {name}", {
+      name: request.attachment_name || t("Open attachment")
+    });
+    proof.append(fileLink);
+  } else {
+    const note = document.createElement("p");
+    note.className = "admin-entry-proof-note";
+    note.textContent = proofError
+      ? t("Proof link unavailable. Refresh to try again.")
+      : t("No proof uploaded yet.");
+    proof.append(note);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "admin-entry-request-actions";
+  const accept = document.createElement("button");
+  accept.type = "button";
+  accept.className = "button admin-entry-accept";
+  accept.dataset.entryReview = "accept";
+  accept.dataset.activityId = request.activity_id;
+  accept.textContent = t("Accept entry");
+  accept.disabled = !proofUrl;
+  const reject = document.createElement("button");
+  reject.type = "button";
+  reject.className = "button admin-entry-reject";
+  reject.dataset.entryReview = "reject";
+  reject.dataset.activityId = request.activity_id;
+  reject.textContent = t("Reject entry");
+  actions.append(accept, reject);
+
+  card.append(info, proof, actions);
+  return card;
+}
+
+async function loadAdminEntryRequests() {
+  if (!isTrustGiftAdmin()) return;
+  const status = document.querySelector("#admin-entry-review-status");
+  const list = document.querySelector("#admin-entry-request-list");
+  list.replaceChildren();
+  status.textContent = t("Loading entry requests…");
+
+  try {
+    const { data: requests, error } = await supabaseClient.rpc("admin_plan_entry_requests");
+    if (error) throw error;
+    if (!requests?.length) {
+      const empty = document.createElement("p");
+      empty.className = "admin-entry-empty";
+      empty.textContent = t("No pending entry requests.");
+      list.append(empty);
+      status.textContent = "";
+      return;
+    }
+
+    let failedProofLinks = 0;
+    const cards = await Promise.all(requests.map(async request => {
+      let proofUrl = null;
+      let proofError = null;
+      if (request.attachment_path) {
+        try {
+          const { data, error: signedUrlError } = await supabaseClient.storage
+            .from("support-attachments")
+            .createSignedUrl(request.attachment_path, 600);
+          if (signedUrlError) throw signedUrlError;
+          proofUrl = data.signedUrl;
+        } catch (error) {
+          proofError = error;
+          failedProofLinks += 1;
+          console.error("Could not create a signed URL for an entry proof.", error);
+        }
+      }
+      return createAdminEntryRequestCard(request, proofUrl, proofError);
+    }));
+    list.append(...cards);
+    status.textContent = failedProofLinks
+      ? t("{count} pending requests shown; {failed} proof links could not be opened. Refresh to retry.", {
+        count: requests.length,
+        failed: failedProofLinks
+      })
+      : t("Showing {count} pending entry requests.", { count: requests.length });
+  } catch (error) {
+    console.error("Could not load pending entry requests for the administrator.", error);
+    status.textContent = t("Could not load entry requests: {error}", { error: authErrorMessage(error) });
+  }
+}
+
 async function loadAdminPlanActivity() {
   if (!isTrustGiftAdmin()) return;
   const status = document.querySelector("#admin-plan-activity-status");
@@ -1489,10 +1648,11 @@ async function loadAdminPlanActivity() {
   const refresh = document.querySelector("#refresh-plan-activity");
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
+  loadAdminEntryRequests();
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
-      .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, attachment_path, attachment_name, created_at")
+      .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, rejected_at, attachment_path, attachment_name, created_at")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw error;
@@ -1501,6 +1661,7 @@ async function loadAdminPlanActivity() {
     const planCounts = new Map(levels.map(level => [level.key, 0]));
     let pendingCount = 0;
     let confirmedCount = 0;
+    let rejectedCount = 0;
     let fileCount = 0;
     (activities ?? []).forEach(activity => {
       const groupKey = `${activity.user_id}:${activity.plan_key}`;
@@ -1521,7 +1682,8 @@ async function loadAdminPlanActivity() {
       } else if (activity.event_type === "entry_requested" || activity.event_type === "demo_entry") {
         group.entries.push(activity);
         if (activity.entry_status === "confirmed") confirmedCount += 1;
-        else pendingCount += 1;
+        else if (activity.entry_status === "rejected") rejectedCount += 1;
+        else if (activity.entry_status === "pending") pendingCount += 1;
       } else if (activity.event_type === "attachment_submitted") {
         group.files.push(activity);
         fileCount += 1;
@@ -1554,6 +1716,7 @@ async function loadAdminPlanActivity() {
     document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
     document.querySelector("#admin-plan-pending-count").textContent = String(pendingCount);
     document.querySelector("#admin-plan-confirmed-count").textContent = String(confirmedCount);
+    document.querySelector("#admin-plan-rejected-count").textContent = String(rejectedCount);
     document.querySelector("#admin-plan-files-count").textContent = String(fileCount);
     chart.replaceChildren();
     const highestPlanCount = Math.max(1, ...planCounts.values());
@@ -1619,22 +1782,15 @@ async function loadAdminPlanActivity() {
           entryRow.className = "admin-plan-entry";
           const state = document.createElement("span");
           const isConfirmed = entry.entry_status === "confirmed";
-          const hasSubmittedFile = group.files.length > 0;
-          state.className = `admin-plan-entry-state ${isConfirmed ? "confirmed" : "pending"}`;
-          state.textContent = t(isConfirmed ? "Accepted" : hasSubmittedFile ? "Pending acceptance" : "Waiting for file");
+          const isRejected = entry.entry_status === "rejected";
+          state.className = `admin-plan-entry-state ${isConfirmed ? "confirmed" : isRejected ? "rejected" : "pending"}`;
+          state.textContent = t(isConfirmed ? "Accepted" : isRejected ? "Rejected" : "Pending acceptance");
           const timestamp = document.createElement("small");
-          timestamp.textContent = new Date(isConfirmed ? entry.confirmed_at : entry.created_at).toLocaleString(
+          const eventTime = entry.confirmed_at || entry.rejected_at || entry.created_at;
+          timestamp.textContent = new Date(eventTime).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
           entryRow.append(state, timestamp);
-          if (!isConfirmed && hasSubmittedFile) {
-            const confirm = document.createElement("button");
-            confirm.type = "button";
-            confirm.className = "button admin-confirm-entry";
-            confirm.dataset.confirmPlanEntry = entry.id;
-            confirm.textContent = t("Accept entry");
-            entryRow.append(confirm);
-          }
           entriesCell.append(entryRow);
         });
       }
@@ -1681,25 +1837,43 @@ document.querySelector("#refresh-plan-activity").addEventListener("click", () =>
   loadAdminPlanActivity();
 });
 
-document.querySelector("#admin-plan-activity-rows").addEventListener("click", async event => {
-  const confirmButton = event.target.closest("[data-confirm-plan-entry]");
-  if (!confirmButton || !isTrustGiftAdmin()) return;
-  confirmButton.disabled = true;
+document.querySelector("#admin-entry-request-list").addEventListener("click", async event => {
+  const reviewButton = event.target.closest("[data-entry-review]");
+  if (!reviewButton || !isTrustGiftAdmin()) return;
+  const action = reviewButton.dataset.entryReview;
+  if (action === "reject" && !window.confirm(t("Reject this entry request?"))) return;
+
   const status = document.querySelector("#admin-plan-activity-status");
-  status.textContent = t("Accepting entry…");
+  const card = reviewButton.closest(".admin-entry-request-card");
+  const buttons = card.querySelectorAll("button");
+  buttons.forEach(button => { button.disabled = true; });
+  status.textContent = t(action === "accept" ? "Accepting entry…" : "Rejecting entry…");
   try {
-    const { data: confirmed, error } = await supabaseClient.rpc("confirm_plan_entry", {
-      p_activity_id: confirmButton.dataset.confirmPlanEntry
+    const functionName = action === "accept" ? "confirm_plan_entry" : "reject_plan_entry";
+    const { data: updated, error } = await supabaseClient.rpc(functionName, {
+      p_activity_id: reviewButton.dataset.activityId
     });
     if (error) throw error;
-    if (confirmed !== true) throw new Error(t("This entry is not pending or has no file for this board."));
-    status.textContent = t("Entry accepted.");
-    await loadBoardsState();
+    if (updated !== true) throw new Error(t("This entry is no longer pending."));
+    let boardRefreshError = null;
+    if (action === "accept") {
+      try {
+        await loadBoardsState();
+      } catch (error) {
+        boardRefreshError = error;
+        console.error("Entry was accepted, but the board view could not be refreshed.", error);
+      }
+    }
     await loadAdminPlanActivity();
+    status.textContent = boardRefreshError
+      ? t("Entry accepted, but board refresh failed: {error}", { error: authErrorMessage(boardRefreshError) })
+      : t(action === "accept" ? "Entry accepted." : "Entry rejected.");
   } catch (error) {
-    console.error("Could not accept plan entry.", error);
-    status.textContent = t("Could not accept entry: {error}", { error: authErrorMessage(error) });
-    confirmButton.disabled = false;
+    console.error(`Could not ${action} plan entry.`, error);
+    status.textContent = t(action === "accept" ? "Could not accept entry: {error}" : "Could not reject entry: {error}", {
+      error: authErrorMessage(error)
+    });
+    buttons.forEach(button => { button.disabled = false; });
   }
 });
 

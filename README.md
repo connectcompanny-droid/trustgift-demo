@@ -19,6 +19,7 @@ no payment is collected, and no payout or level-queue rules are active.
    - [`supabase/migrations/20261202214600_accept_demo_entries_after_file.sql`](./supabase/migrations/20261202214600_accept_demo_entries_after_file.sql)
    - [`supabase/migrations/20261205001000_production_boards_and_entries.sql`](./supabase/migrations/20261205001000_production_boards_and_entries.sql)
    - [`supabase/migrations/20261206100000_require_auth_for_member_content.sql`](./supabase/migrations/20261206100000_require_auth_for_member_content.sql)
+   - [`supabase/migrations/20261206235400_admin_entry_review_queue.sql`](./supabase/migrations/20261206235400_admin_entry_review_queue.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -123,6 +124,11 @@ retention details before public commercial use.
   invited person completes the regular sign-up and confirms the invited e-mail
   before the Edge Function grants `app_metadata.support_agent`. Never grant
   this claim through user-editable metadata or frontend code.
+- **Entry review:** The administrator panel shows pending requests as cards
+  with the member's name, e-mail, board, request time, and private proof link.
+  Only administrators can retrieve this information or accept/reject requests;
+  decisions are recorded in the database. Apply the entry-review migration
+  before using this panel.
 - **Languages:** The interface can be switched between English, French,
   Spanish, and Brazilian Portuguese; the selection is saved in the current
   browser. Brand names and example values stay in English. Signed-in screens

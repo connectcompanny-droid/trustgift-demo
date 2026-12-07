@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=13">
+    <link rel="stylesheet" href="styles.css?v=14">
   </head>
   <body>
     <header class="site-header">
@@ -251,14 +251,23 @@
           <section class="surface-card admin-invitations">
             <div class="profile-section-title">
               <h2>Members and plan activity</h2>
-              <p>Review board requests and accept entries after supporting files are submitted.</p>
+              <p>Review entry requests and accept or reject them after checking member details and proof.</p>
             </div>
             <button class="button" id="refresh-plan-activity" type="button">Refresh activity</button>
             <p class="auth-status" id="admin-plan-activity-status" role="status"></p>
+            <section class="admin-entry-review" aria-labelledby="admin-entry-review-title">
+              <div class="admin-plan-chart-heading">
+                <h3 id="admin-entry-review-title">Entry requests</h3>
+                <p>Review the member details and proof before accepting or rejecting each request.</p>
+              </div>
+              <p class="auth-status" id="admin-entry-review-status" role="status"></p>
+              <div class="admin-entry-request-list" id="admin-entry-request-list" role="list" aria-live="polite"></div>
+            </section>
             <div class="admin-plan-metrics">
               <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">0</strong></article>
               <article class="admin-plan-metric"><span>PENDING ENTRIES</span><strong id="admin-plan-pending-count">0</strong></article>
               <article class="admin-plan-metric"><span>ACCEPTED ENTRIES</span><strong id="admin-plan-confirmed-count">0</strong></article>
+              <article class="admin-plan-metric"><span>REJECTED ENTRIES</span><strong id="admin-plan-rejected-count">0</strong></article>
               <article class="admin-plan-metric"><span>FILES RECEIVED</span><strong id="admin-plan-files-count">0</strong></article>
             </div>
             <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
@@ -515,8 +524,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=10"></script>
+    <script src="translations.js?v=11"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=18"></script>
+    <script src="app.js?v=19"></script>
   </body>
 </html>
