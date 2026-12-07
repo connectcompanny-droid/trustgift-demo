@@ -398,3 +398,63 @@ alter table public.plan_activity_events
       and attachment_mime is null
     )
   );
+  -- Atualiza os eventos antigos demo_entry para entry_requested (se existirem)
+update public.plan_activity_events
+set event_type = 'entry_requested'
+where event_type = 'demo_entry';
+
+-- Garante que event_type aceite os eventos usados no app.js
+alter table public.plan_activity_events
+  drop constraint if exists plan_activity_events_event_type_check;
+
+alter table public.plan_activity_events
+  add constraint plan_activity_events_event_type_check check (
+    event_type in (
+      'plan_selected',
+      'entry_requested',
+      'demo_entry',
+      'attachment_submitted',
+      'board_entry_confirmed'
+    )
+  );
+
+-- Recria a constraint de detalhes de anexo aceitando entry_requested sem anexo
+alter table public.plan_activity_events
+  drop constraint if exists plan_activity_attachment_details;
+
+alter table public.plan_activity_events
+  add constraint plan_activity_attachment_details check (
+    (
+      event_type = 'attachment_submitted'
+      and attachment_path is not null
+      and attachment_name is not null
+      and attachment_mime is not null
+    )
+    or (
+      event_type in ('plan_selected', 'entry_requested', 'demo_entry')
+      and attachment_path is null
+      and attachment_name is null
+      and attachment_mime is null
+    )
+  );
+
+-- Recria a constraint de confirmação aceitando entry_requested pendente ou confirmado
+alter table public.plan_activity_events
+  drop constraint if exists plan_activity_entry_confirmation_state;
+
+alter table public.plan_activity_events
+  add constraint plan_activity_entry_confirmation_state check (
+    (
+      event_type in ('entry_requested', 'demo_entry')
+      and (
+        (entry_status = 'pending' and confirmed_at is null and confirmed_by is null)
+        or (entry_status = 'confirmed' and confirmed_at is not null and confirmed_by is not null)
+      )
+    )
+    or (
+      event_type not in ('entry_requested', 'demo_entry')
+      and entry_status is null
+      and confirmed_at is null
+      and confirmed_by is null
+    )
+  );
