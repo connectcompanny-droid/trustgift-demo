@@ -1559,25 +1559,34 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
     proof.append(note);
   }
 
+  const actions = createAdminEntryReviewActions(request.activity_id, {
+    acceptDisabled: !proofUrl
+  });
+  card.append(info, proof, actions);
+  return card;
+}
+
+function createAdminEntryReviewActions(activityId, { compact = false, acceptDisabled = false } = {}) {
   const actions = document.createElement("div");
-  actions.className = "admin-entry-request-actions";
+  actions.className = compact ? "admin-plan-entry-actions" : "admin-entry-request-actions";
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", t("Review this pending entry"));
+
   const accept = document.createElement("button");
   accept.type = "button";
   accept.className = "button admin-entry-accept";
   accept.dataset.entryReview = "accept";
-  accept.dataset.activityId = request.activity_id;
-  accept.textContent = t("Accept entry");
-  accept.disabled = !proofUrl;
+  accept.dataset.activityId = activityId;
+  accept.textContent = t(compact ? "Approve" : "Accept entry");
+  accept.disabled = acceptDisabled;
   const reject = document.createElement("button");
   reject.type = "button";
   reject.className = "button admin-entry-reject";
   reject.dataset.entryReview = "reject";
-  reject.dataset.activityId = request.activity_id;
-  reject.textContent = t("Reject entry");
+  reject.dataset.activityId = activityId;
+  reject.textContent = t(compact ? "Reject" : "Reject entry");
   actions.append(accept, reject);
-
-  card.append(info, proof, actions);
-  return card;
+  return actions;
 }
 
 async function loadAdminEntryRequests() {
@@ -1790,6 +1799,9 @@ async function loadAdminPlanActivity() {
       if (!group.files.length) {
         filesCell.textContent = t("No file");
       } else {
+        const pendingEntry = group.entries.find(entry =>
+          entry.event_type === "entry_requested" && entry.entry_status === "pending"
+        );
         group.files.forEach(file => {
           const fileRow = document.createElement("div");
           fileRow.className = "admin-plan-file-row";
@@ -1804,6 +1816,9 @@ async function loadAdminPlanActivity() {
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
           fileRow.append(fileLink, timestamp);
+          if (pendingEntry && file === group.files[0]) {
+            fileRow.append(createAdminEntryReviewActions(pendingEntry.id, { compact: true }));
+          }
           filesCell.append(fileRow);
         });
       }
@@ -1828,15 +1843,16 @@ document.querySelector("#refresh-plan-activity").addEventListener("click", () =>
   loadAdminPlanActivity();
 });
 
-document.querySelector("#admin-entry-request-list").addEventListener("click", async event => {
+const handleAdminEntryReview = async event => {
   const reviewButton = event.target.closest("[data-entry-review]");
   if (!reviewButton || !isTrustGiftAdmin()) return;
   const action = reviewButton.dataset.entryReview;
   if (action === "reject" && !window.confirm(t("Reject this entry request?"))) return;
 
   const status = document.querySelector("#admin-plan-activity-status");
-  const card = reviewButton.closest(".admin-entry-request-card");
-  const buttons = card.querySelectorAll("button");
+  const actionGroup = reviewButton.closest(".admin-entry-request-card, .admin-plan-entry-actions");
+  if (!actionGroup) return;
+  const buttons = actionGroup.querySelectorAll("[data-entry-review]");
   buttons.forEach(button => { button.disabled = true; });
   status.textContent = t(action === "accept" ? "Accepting entry…" : "Rejecting entry…");
   try {
@@ -1866,7 +1882,10 @@ document.querySelector("#admin-entry-request-list").addEventListener("click", as
     });
     buttons.forEach(button => { button.disabled = false; });
   }
-});
+};
+
+document.querySelector("#admin-entry-request-list").addEventListener("click", handleAdminEntryReview);
+document.querySelector("#admin-plan-activity-rows").addEventListener("click", handleAdminEntryReview);
 
 async function loadActiveRouteData() {
   if (!supabaseClient || !schemaReady) return;

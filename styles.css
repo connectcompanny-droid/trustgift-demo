@@ -407,6 +407,8 @@ h1, h2, p { margin-top: 0; }
 .admin-plan-entry-state.rejected { color: #ffafb2; background: #321719; }
 .admin-confirm-entry { padding: 6px 9px; border-color: #506700; color: #e6f4bd; font-size: 10px; }
 .admin-plan-file { color: var(--lime); overflow-wrap: anywhere; font-size: 11px; }
+.admin-plan-entry-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.admin-plan-entry-actions .button { min-height: 34px; padding: 6px 8px; font-size: 10px; }
 .admin-entry-review { margin-top: 20px; padding: 16px; border: 1px solid #292b2f; border-radius: 15px; background: #0a0b0d; }
 .admin-entry-review > .admin-plan-chart-heading { margin-bottom: 12px; }
 .admin-entry-request-list { display: grid; gap: 12px; }
