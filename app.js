@@ -7,6 +7,7 @@ const levels = [
   { key: "platinum", name: "Platinum", amount: 960, received: 9600 },
   { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
+const planPaymentAddress = "0xeb19059D61092F21F87f3034a32dbE3E5f1Af961";
 const boardNumberCount = 3;
 const boardNumberCapacity = 10;
 
@@ -270,6 +271,13 @@ function renderTables() {
 
 function renderPlanAttachment(index) {
   return `<div class="plan-proof-card">
+    <div class="plan-payment-address" role="group" aria-label="${t("Payment address")}">
+      <strong>USDT · BNB Smart Chain (BEP-20)</strong>
+      <span>${t("Preferred")}</span>
+      <code data-i18n-ignore>${planPaymentAddress}</code>
+      <p>${t("Only send USDT on BNB Smart Chain (BEP-20). A transfer on another network may be lost.")}</p>
+      <button class="button copy-plan-address" type="button" data-copy-plan-address>▢&nbsp; ${t("Copy address")}</button>
+    </div>
     <div>
       <strong>${t("Add a proof for this entry")}</strong>
       <p>${t("Choose a photo or PDF up to 8 MB. It will be uploaded privately and sent with your entry request for review.")}</p>
@@ -351,7 +359,18 @@ function renderBoard(index) {
   </article>`;
 }
 
-grid.addEventListener("click", event => {
+grid.addEventListener("click", async event => {
+  const copyPlanAddressButton = event.target.closest("[data-copy-plan-address]");
+  if (copyPlanAddressButton) {
+    try {
+      await navigator.clipboard.writeText(planPaymentAddress);
+      showToast(t("Address copied to clipboard."));
+    } catch (error) {
+      console.error("Could not copy the plan payment address.", error);
+      showToast(t("Could not copy payment address."));
+    }
+    return;
+  }
   const sendPlanAttachmentButton = event.target.closest("[data-send-plan-attachment]");
   if (sendPlanAttachmentButton) {
     submitPlanAttachment(Number(sendPlanAttachmentButton.dataset.sendPlanAttachment), sendPlanAttachmentButton);

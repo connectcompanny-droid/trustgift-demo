@@ -137,9 +137,12 @@ h1, h2, p { margin-top: 0; }
 .demo-join-board h4 { margin: 0; color: #e7e8eb; font-size: 15px; }
 .demo-join-board p { margin: 0; color: #9aa3b1; font-size: 12px; line-height: 1.5; }
 .demo-join-board .level-action { margin-top: 4px; }
-.plan-payment-address { display: grid; gap: 7px; padding: 11px; border: 1px solid #536e16; border-radius: 13px; background: #08090a; }
-.plan-payment-address > span { color: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.plan-payment-address { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 11px; border: 1px solid #536e16; border-radius: 13px; background: #08090a; }
+.plan-payment-address > strong { color: #e7e8eb; font-size: 12px; }
+.plan-payment-address > span { align-self: start; padding: 3px 7px; border: 1px solid #455b17; border-radius: 20px; color: var(--lime); background: #101609; font-size: 9px; font-weight: 800; }
+.plan-payment-address > code, .plan-payment-address > p, .plan-payment-address .copy-plan-address { grid-column: 1 / -1; }
 .plan-payment-address code { min-width: 0; color: #e7e8eb; font-size: 12px; line-break: anywhere; overflow-wrap: anywhere; user-select: all; }
+.plan-payment-address > p { margin: 0; color: #d495d9; font-size: 11px; line-height: 1.5; }
 .copy-plan-address { width: 100%; margin-top: 2px; }
 .plan-proof-card { display: grid; gap: 9px; padding: 13px; border: 1px dashed #35373d; border-radius: 14px; background: #101113; }
 .plan-proof-card > div strong { color: #e7e8eb; font-size: 13px; }
