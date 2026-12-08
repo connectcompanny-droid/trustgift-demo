@@ -6,6 +6,18 @@ const allowedOrigins = [
   "https://connectcompanny-droid.github.io"
 ];
 
+type InvitationPayload = {
+  action?: unknown;
+  email?: unknown;
+  token?: unknown;
+  invitationId?: unknown;
+  userId?: unknown;
+};
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN_REGEX = /^[A-Za-z0-9_-]{43}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function isAllowedOrigin(origin: string | null): origin is string {
   return origin !== null && allowedOrigins.includes(origin);
 }
@@ -33,11 +45,11 @@ function jsonResponse(
   });
 }
 
-function hashToken(token: string) {
-  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
-    .then(digest => [...new Uint8Array(digest)]
-      .map(byte => byte.toString(16).padStart(2, "0"))
-      .join(""));
+async function hashToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)]
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function createToken() {
@@ -46,6 +58,10 @@ function createToken() {
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/g, "");
+}
+
+function isAdmin(user: { app_metadata?: Record<string, unknown> }): boolean {
+  return user.app_metadata?.trustgift_admin === true;
 }
 
 Deno.serve(async request => {
@@ -62,7 +78,7 @@ Deno.serve(async request => {
     return jsonResponse({ error: "This site is not allowed to use this endpoint." }, 403, origin);
   }
 
-  let payload: { action?: unknown; email?: unknown; token?: unknown };
+  let payload: InvitationPayload;
   try {
     payload = await request.json();
   } catch {
@@ -91,12 +107,12 @@ Deno.serve(async request => {
   }
 
   if (payload.action === "create") {
-    if (userData.user.app_metadata?.trustgift_admin !== true) {
+    if (!isAdmin(userData.user)) {
       return jsonResponse({ error: "Only a TrustGift administrator can create support invitations." }, 403, origin);
     }
 
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
       return jsonResponse({ error: "Enter a valid e-mail address." }, 400, origin);
     }
 
@@ -130,7 +146,7 @@ Deno.serve(async request => {
   }
 
   if (payload.action === "list") {
-    if (userData.user.app_metadata?.trustgift_admin !== true) {
+    if (!isAdmin(userData.user)) {
       return jsonResponse({ error: "Only a TrustGift administrator can manage support access." }, 403, origin);
     }
 
@@ -177,11 +193,11 @@ Deno.serve(async request => {
   }
 
   if (payload.action === "revoke") {
-    if (userData.user.app_metadata?.trustgift_admin !== true) {
+    if (!isAdmin(userData.user)) {
       return jsonResponse({ error: "Only a TrustGift administrator can manage support access." }, 403, origin);
     }
-    const invitationId = typeof payload.invitationId === "string" ? payload.invitationId : "";
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invitationId)) {
+    const invitationId = typeof payload.invitationId === "string" ? payload.invitationId.trim() : "";
+    if (!UUID_REGEX.test(invitationId)) {
       return jsonResponse({ error: "Choose a valid pending invitation." }, 400, origin);
     }
     const { data: revoked, error: revokeError } = await serviceClient
@@ -202,11 +218,11 @@ Deno.serve(async request => {
   }
 
   if (payload.action === "remove_agent") {
-    if (userData.user.app_metadata?.trustgift_admin !== true) {
+    if (!isAdmin(userData.user)) {
       return jsonResponse({ error: "Only a TrustGift administrator can manage support access." }, 403, origin);
     }
-    const userId = typeof payload.userId === "string" ? payload.userId : "";
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+    const userId = typeof payload.userId === "string" ? payload.userId.trim() : "";
+    if (!UUID_REGEX.test(userId)) {
       return jsonResponse({ error: "Choose a valid support agent." }, 400, origin);
     }
     if (userId === userData.user.id) {
@@ -217,7 +233,7 @@ Deno.serve(async request => {
       console.error("Could not find the support agent account.", targetError?.message);
       return jsonResponse({ error: "Could not find that support agent." }, 404, origin);
     }
-    if (targetData.user.app_metadata?.trustgift_admin === true) {
+    if (isAdmin(targetData.user)) {
       return jsonResponse({ error: "Administrator access cannot be changed from this panel." }, 403, origin);
     }
 
@@ -243,7 +259,7 @@ Deno.serve(async request => {
 
   if (payload.action === "redeem") {
     const rawToken = typeof payload.token === "string" ? payload.token.trim() : "";
-    if (!/^[A-Za-z0-9_-]{43}$/.test(rawToken)) {
+    if (!TOKEN_REGEX.test(rawToken)) {
       return jsonResponse({ error: "This support invitation is invalid." }, 400, origin);
     }
 
@@ -269,6 +285,8 @@ Deno.serve(async request => {
     if (invitation.status !== "pending") {
       return jsonResponse({ error: "This support invitation has already been used or revoked." }, 410, origin);
     }
+
+    const nowIso = new Date().toISOString();
     if (new Date(invitation.expires_at).getTime() <= Date.now()) {
       const { error: revokeError } = await serviceClient
         .from("support_agent_invitations")
@@ -287,11 +305,11 @@ Deno.serve(async request => {
       .update({
         status: "accepted",
         accepted_by: user.id,
-        accepted_at: new Date().toISOString()
+        accepted_at: nowIso
       })
       .eq("id", invitation.id)
       .eq("status", "pending")
-      .gt("expires_at", new Date().toISOString())
+      .gt("expires_at", nowIso)
       .select("id")
       .maybeSingle();
     if (claimError) {
