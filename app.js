@@ -42,6 +42,21 @@ function formatTimestamp(timestamp) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(timestamp);
 }
 
+function buildPublicAppUrl(searchParams = {}, hash = "") {
+  const rawSiteUrl = window.TRUSTGIFT_SUPABASE_CONFIG?.siteUrl || window.location.href;
+  const targetUrl = new URL(rawSiteUrl);
+  targetUrl.search = "";
+  targetUrl.hash = "";
+  targetUrl.pathname = `${targetUrl.pathname.replace(/\/+$/, "")}/`;
+  Object.entries(searchParams).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && String(value) !== "") {
+      targetUrl.searchParams.set(key, String(value));
+    }
+  });
+  if (hash) targetUrl.hash = hash.replace(/^#/, "");
+  return targetUrl;
+}
+
 function resetLocalBoardsState() {
   boardState.unlockedThrough = 0;
   boardState.activeBoardIndex = null;
@@ -374,7 +389,8 @@ grid.addEventListener("change", event => {
   delete previewImage.dataset.objectUrl;
   previewLink.hidden = true;
   previewImage.hidden = true;
-  if (selectedFile && (!getAttachmentMimeType(selectedFile) || selectedFile.size > 8 * 1024 * 1024)) {
+  const mimeType = selectedFile ? getAttachmentMimeType(selectedFile) : null;
+  if (selectedFile && (!mimeType || selectedFile.size > 8 * 1024 * 1024)) {
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
     proofCard.querySelector("[data-send-plan-attachment]").disabled = true;
@@ -383,7 +399,7 @@ grid.addEventListener("change", event => {
   }
   proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
   proofCard.querySelector("[data-send-plan-attachment]").disabled = !selectedFile;
-  if (selectedFile && getAttachmentMimeType(selectedFile).startsWith("image/")) {
+  if (selectedFile && mimeType.startsWith("image/")) {
     const objectUrl = URL.createObjectURL(selectedFile);
     previewImage.src = objectUrl;
     previewImage.dataset.objectUrl = objectUrl;
@@ -427,7 +443,10 @@ let passwordRecoveryRedirect = new URLSearchParams(location.hash.slice(1)).get("
   || new URLSearchParams(location.search).get("type") === "recovery";
 let supportInviteAttemptedFor = null;
 if (pendingSupportInviteToken && !location.hash) location.hash = "#join";
-if (referralFromUrl) referralCodeInput.value = referralFromUrl.toUpperCase();
+if (referralFromUrl) {
+  referralCodeInput.value = referralFromUrl.trim().toUpperCase();
+  if (!location.hash) location.hash = "#join";
+}
 
 let supabaseClient = null;
 let schemaReady = false;
@@ -567,6 +586,7 @@ function setSignedOutView() {
   document.querySelector("#profile-full-name").textContent = "Guest";
   document.querySelector("#profile-username").textContent = "Not signed in";
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
+  document.querySelector("#referrals-link").textContent = "Sign in to view your invite link";
   document.querySelector("#dashboard-directs").textContent = "0";
   document.querySelector("#gifts-referral-count").textContent = "0";
   document.querySelector("#referrals-total").textContent = "0";
@@ -649,9 +669,7 @@ async function loadProfile(user) {
   renderProfileMethods();
   document.querySelector("#profile-private-details").textContent = `${user.email || ""} · Invite code ${profile.referral_code}`;
 
-  const referralUrl = new URL("./", window.TRUSTGIFT_SUPABASE_CONFIG.siteUrl);
-  referralUrl.searchParams.set("ref", profile.referral_code);
-  referralUrl.hash = "join";
+  const referralUrl = buildPublicAppUrl({ ref: profile.referral_code }, "join");
   document.querySelector("#referral-link").textContent = referralUrl.toString();
   document.querySelector("#referrals-link").textContent = referralUrl.toString();
 }
@@ -733,13 +751,9 @@ async function initializeSupabase() {
     if (publicSiteUrl.protocol !== "https:" || ["localhost", "127.0.0.1", "::1"].includes(publicSiteUrl.hostname)) {
       throw new Error("The Supabase email redirect must use the public HTTPS site URL.");
     }
-    publicSiteUrl.search = "";
-    publicSiteUrl.hash = "";
-    publicSiteUrl.pathname = `${publicSiteUrl.pathname.replace(/\/+$/, "")}/`;
-    if (pendingSupportInviteToken) {
-      publicSiteUrl.searchParams.set("support_invite", pendingSupportInviteToken);
-    }
-    authRedirectUrl = publicSiteUrl.toString();
+    authRedirectUrl = buildPublicAppUrl(
+      pendingSupportInviteToken ? { support_invite: pendingSupportInviteToken } : {}
+    ).toString();
 
     const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
     supabaseClient = createClient(config.url, config.publishableKey, {
@@ -1119,6 +1133,13 @@ async function submitSupportMessage() {
     return;
   }
   if (!message && !file) return;
+  const mimeType = file ? getAttachmentMimeType(file) : null;
+  if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
+    supportAttachment.value = "";
+    showToast("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    sendSupportMessage.disabled = supportMessage.value.trim().length === 0;
+    return;
+  }
   sendSupportMessage.disabled = true;
   supportStatus.textContent = "Sending securely…";
   let uploadedPath = null;
@@ -1129,7 +1150,7 @@ async function submitSupportMessage() {
       uploadedPath = `${currentUser.id}/${threadId}/${crypto.randomUUID()}-${safeName}`;
       const { error: uploadError } = await supabaseClient.storage
         .from("support-attachments")
-        .upload(uploadedPath, file, { contentType: file.type, upsert: false });
+        .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
       if (uploadError) throw uploadError;
     }
     const { error } = await supabaseClient.from("support_messages").insert({
@@ -1138,7 +1159,7 @@ async function submitSupportMessage() {
       body: message,
       attachment_path: uploadedPath,
       attachment_name: file?.name ?? null,
-      attachment_mime: file?.type ?? null
+      attachment_mime: mimeType
     });
     if (error) throw error;
     supportMessage.value = "";
@@ -1166,7 +1187,8 @@ supportMessage.addEventListener("keydown", event => {
 
 supportAttachment.addEventListener("change", event => {
   const file = event.currentTarget.files[0];
-  if (file && (!acceptedAttachmentTypes.includes(file.type) || file.size > 8 * 1024 * 1024)) {
+  const mimeType = file ? getAttachmentMimeType(file) : null;
+  if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
     event.currentTarget.value = "";
     showToast("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
   }
@@ -1964,10 +1986,7 @@ supportInvitationForm.addEventListener("submit", async event => {
       throw new Error("The invitation service returned an invalid link.");
     }
 
-    const inviteUrl = new URL(window.TRUSTGIFT_SUPABASE_CONFIG.siteUrl);
-    inviteUrl.search = "";
-    inviteUrl.searchParams.set("support_invite", data.token);
-    inviteUrl.hash = "join";
+    const inviteUrl = buildPublicAppUrl({ support_invite: data.token }, "join");
     const link = document.querySelector("#support-invitation-link");
     link.href = inviteUrl.toString();
     link.textContent = inviteUrl.toString();
