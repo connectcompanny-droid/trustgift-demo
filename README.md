@@ -129,6 +129,12 @@ retention details before public commercial use.
   Only administrators can retrieve this information or accept/reject requests;
   decisions are recorded in the database. Apply the entry-review migration
   before using this panel.
+- **Board access and placement:** Bronze is available to signed-in members.
+  Approval of a member's entry unlocks only that member's next plan; the
+  progression is Bronze → Silver → Gold → Platinum → Palladium. Each approved
+  entry is assigned to the selected board's center or next numbered position.
+  Apply `supabase/migrations/20261208160000_member_board_unlocks_and_upload_reliability.sql`
+  before using this progression.
 - **Languages:** The interface can be switched between English, French,
   Spanish, and Brazilian Portuguese; the selection is saved in the current
   browser. Brand names and example values stay in English. Signed-in screens

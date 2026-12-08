@@ -15,7 +15,8 @@ const grid = document.querySelector("#levels-grid");
 const boardState = {
   unlockedThrough: 0,
   activeBoardIndex: null,
-  tables: levels.map(() => ({
+  tables: levels.map((_, index) => ({
+    isUnlocked: index === 0,
     centerUser: "",
     isCurrentCenter: false,
     entriesThisCycle: 0,
@@ -64,7 +65,8 @@ function buildPublicAppUrl(searchParams = {}, hash = "") {
 function resetLocalBoardsState() {
   boardState.unlockedThrough = 0;
   boardState.activeBoardIndex = null;
-  boardState.tables = levels.map(() => ({
+  boardState.tables = levels.map((_, index) => ({
+    isUnlocked: index === 0,
     centerUser: "",
     isCurrentCenter: false,
     entriesThisCycle: 0,
@@ -112,7 +114,7 @@ async function loadBoardsState() {
       previousCenter: event.center,
       nextCenter: event.nextCenter,
       boardName: event.boardName,
-      user: event.center,
+      user: event.participant || event.center,
       sentPoints: Number(event.sentPoints ?? 0),
       receivedPoints: Number(event.receivedPoints ?? 0),
       totalPoints: Number(event.receivedPoints ?? 0),
@@ -120,6 +122,7 @@ async function loadBoardsState() {
     }));
 
     return {
+      isUnlocked: remote?.is_unlocked === true,
       centerUser: remote?.center_username ?? "",
       isCurrentCenter: remote?.is_current_center === true,
       entriesThisCycle: Number(remote?.entries_this_cycle ?? 0),
@@ -187,9 +190,9 @@ function renderBoardHistory(table) {
         received: formatNumber(event.receivedPoints)
       });
     } else if (event.type === "advance") {
-      message = t("{board} unlocked for {user} after 4 entries.", {
-        board: event.boardName,
-        user: event.user
+      message = t("Next board unlocked for {user}: {board}.", {
+        user: event.user || t("Unassigned"),
+        board: event.boardName
       });
     } else {
       message = t("Cycle {cycle} complete: {previous} left the center; {next} is now the center. Total credited: {total}.", {
@@ -239,7 +242,7 @@ function getMemberEntrySummary(table) {
 }
 
 function renderDashboardSummary() {
-  const activeBoardCount = boardState.unlockedThrough + 1;
+  const activeBoardCount = boardState.tables.filter(table => table.isUnlocked).length;
   const entries = boardState.tables.flatMap(table =>
     table.history.filter(event => event.type === "entry")
   );
@@ -247,7 +250,7 @@ function renderDashboardSummary() {
   const totalCredits = entries.reduce((total, event) => total + event.receivedPoints, 0);
 
   document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
-  document.querySelector("#dashboard-active-boards-note").textContent = t("{count} available", {
+  document.querySelector("#dashboard-active-boards-note").textContent = t("{count} locked", {
     count: levels.length - activeBoardCount
   });
   document.querySelector("#dashboard-contributions").textContent = formatNumber(totalContribution);
@@ -258,16 +261,14 @@ function renderDashboardSummary() {
   const progressValue = document.querySelector("#dashboard-next-progress");
   const progressNote = document.querySelector("#dashboard-next-note");
   if (nextBoardIndex < levels.length) {
-    const currentTable = boardState.tables[boardState.unlockedThrough];
-    const entriesToUnlock = Math.min(currentTable.entriesThisCycle, 4);
-    progressValue.textContent = `${entriesToUnlock}/4`;
-    progressNote.textContent = t("{count} more entries to unlock {board}.", {
-      count: 4 - entriesToUnlock,
-      board: levels[nextBoardIndex].name
+    progressValue.textContent = `${activeBoardCount}/5`;
+    progressNote.textContent = t("Get approval for {board} to unlock {nextBoard}.", {
+      board: levels[nextBoardIndex - 1].name,
+      nextBoard: levels[nextBoardIndex].name
     });
   } else {
     progressValue.textContent = "5/5";
-    progressNote.textContent = t("All 5 boards are unlocked.");
+    progressNote.textContent = t("All 5 boards are available to you.");
   }
 
   const latestMemberEntry = boardState.tables
@@ -319,12 +320,12 @@ function renderTables() {
 
   grid.innerHTML = levels.map((level, index) => {
     const table = boardState.tables[index];
-    const unlocked = index <= boardState.unlockedThrough;
+    const unlocked = table.isUnlocked;
     const entryPoints = formatPoints(level.amount);
     const centerReward = formatPoints(level.received);
     const pointsPerEntry = centerReward / 4;
     const nextTableCopy = index < levels.length - 1
-      ? t("Four entries unlock the next table.")
+      ? t("Your next board unlocks after this entry is approved.")
       : t("This is the final configured table.");
     const numberProgress = table.numberQueues.map((queue, numberIndex) =>
       `<div><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${queue.length}/${boardNumberCapacity}</strong></div>`
@@ -342,7 +343,7 @@ function renderTables() {
           })}</p>
           <p>${nextTableCopy}</p>
         </div>`
-      : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
+      : `<div class="line-info"><p>${t("Your entry in the previous table must be approved to unlock this one.")}</p></div>`;
     return `<article class="level-card ${unlocked ? "active-level" : "locked"}">
       <div class="level-meta">
         <span class="level-label">✧&nbsp; ${level.name}</span>
@@ -448,7 +449,8 @@ function renderBoard(index) {
       <span>${t("Received this cycle")}: ${formatNumber(table.centerPoints)}</span>
       <span>${t("Completed cycles")}: ${table.completedCycles}</span>
     </div>
-    <p class="demo-board-note">${t("The first 4 joint entries credit the center once each and unlock the next table.")}</p>
+    <p class="demo-board-note">${t("The first 4 joint entries credit the center once each.")}</p>
+    <p class="demo-board-note">${t("Your next board unlocks after this entry is approved.")}</p>
     <p class="demo-board-note">${t("When all three numbers reach 10 people, all three queues reset together and the center rotates.")}</p>
     <div class="demo-board-numbers">${numberBoards}</div>
     <details class="demo-history">
@@ -1078,6 +1080,16 @@ function getAttachmentMimeType(file) {
   })[extension] ?? null;
 }
 
+function createAttachmentId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 supportMessage.addEventListener("input", () => {
   sendSupportMessage.disabled = supportMessage.value.trim().length === 0 && !supportAttachment.files[0];
 });
@@ -1206,7 +1218,7 @@ async function submitPlanAttachment(index, button) {
   let entryRequestReady = false;
   try {
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
-    uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${crypto.randomUUID()}-${safeName}`;
+    uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${createAttachmentId()}-${safeName}`;
     const { error: uploadError } = await supabaseClient.storage
       .from("support-attachments")
       .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
