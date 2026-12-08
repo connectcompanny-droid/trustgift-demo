@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=16">
+    <link rel="stylesheet" href="styles.css?v=17">
   </head>
   <body>
     <header class="site-header">
@@ -117,6 +117,11 @@
                 <strong class="dashboard-metric-value" id="dashboard-credits">$0</strong>
                 <small class="dashboard-metric-note">Center credits recorded on completed entries.</small>
               </article>
+            </div>
+            <div class="dashboard-entry-summary" id="dashboard-entry-summary" role="status" aria-live="polite" hidden>
+              <span id="dashboard-entry-board"></span>
+              <strong id="dashboard-entry-state"></strong>
+              <p id="dashboard-entry-detail"></p>
             </div>
             <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
           </section>
@@ -524,8 +529,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=14"></script>
+    <script src="translations.js?v=15"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=22"></script>
+    <script src="app.js?v=23"></script>
   </body>
 </html>

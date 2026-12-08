@@ -17,11 +17,14 @@ const boardState = {
   activeBoardIndex: null,
   tables: levels.map(() => ({
     centerUser: "",
+    isCurrentCenter: false,
     entriesThisCycle: 0,
     cycleParticipants: [],
     numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
+    myEntryRequest: null,
+    myPosition: null,
     history: []
   }))
 };
@@ -63,11 +66,14 @@ function resetLocalBoardsState() {
   boardState.activeBoardIndex = null;
   boardState.tables = levels.map(() => ({
     centerUser: "",
+    isCurrentCenter: false,
     entriesThisCycle: 0,
     cycleParticipants: [],
     numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
+    myEntryRequest: null,
+    myPosition: null,
     history: []
   }));
 }
@@ -91,7 +97,10 @@ async function loadBoardsState() {
 
     const entries = Array.isArray(remote?.entries) ? remote.entries : [];
     const numberQueues = Array.from({ length: boardNumberCount }, () =>
-      entries.map(entry => entry.username).filter(Boolean)
+      entries.map(entry => ({
+        username: entry.username,
+        isCurrentUser: entry.is_current_user === true
+      })).filter(entry => entry.username)
     );
 
     const history = (Array.isArray(remote?.history) ? remote.history : []).map(event => ({
@@ -112,11 +121,20 @@ async function loadBoardsState() {
 
     return {
       centerUser: remote?.center_username ?? "",
+      isCurrentCenter: remote?.is_current_center === true,
       entriesThisCycle: Number(remote?.entries_this_cycle ?? 0),
       cycleParticipants: entries.map(entry => entry.username).filter(Boolean),
       numberQueues,
       completedCycles: Number(remote?.completed_cycles ?? 0),
       centerPoints: Number(remote?.center_points ?? 0),
+      myEntryRequest: remote?.my_entry_request ?? null,
+      myPosition: remote?.my_position
+        ? {
+          cycleNumber: Number(remote.my_position.cycle_number),
+          slotNumber: Number(remote.my_position.slot_number),
+          isCurrentCycle: remote.my_position.is_current_cycle === true
+        }
+        : null,
       history
     };
   });
@@ -185,6 +203,41 @@ function renderBoardHistory(table) {
   }).join("")}</ol>`;
 }
 
+function getMemberEntrySummary(table) {
+  const status = table.myEntryRequest?.status
+    ?? (table.isCurrentCenter || table.myPosition ? "confirmed" : null);
+  if (!status) return null;
+
+  const statusLabels = {
+    confirmed: "Accepted",
+    pending: "Pending acceptance",
+    rejected: "Rejected"
+  };
+  let detail = "";
+  if (table.isCurrentCenter) {
+    detail = t("You are the current center beneficiary.");
+  } else if (table.myPosition) {
+    detail = t(table.myPosition.isCurrentCycle
+      ? "Your position: #{number} in cycle {cycle}."
+      : "Your last position: #{number} in cycle {cycle}.", {
+      number: table.myPosition.slotNumber,
+      cycle: table.myPosition.cycleNumber
+    });
+  } else if (status === "pending") {
+    detail = t("Your position will appear after administrator approval.");
+  } else if (status === "rejected") {
+    detail = t("No position was assigned to the rejected request.");
+  } else if (status === "confirmed") {
+    detail = t("No numbered position was assigned to this approval.");
+  }
+
+  return {
+    status,
+    statusLabel: statusLabels[status] ? t(statusLabels[status]) : t("Status unavailable"),
+    detail
+  };
+}
+
 function renderDashboardSummary() {
   const activeBoardCount = boardState.unlockedThrough + 1;
   const entries = boardState.tables.flatMap(table =>
@@ -216,6 +269,45 @@ function renderDashboardSummary() {
     progressValue.textContent = "5/5";
     progressNote.textContent = t("All 5 boards are unlocked.");
   }
+
+  const latestMemberEntry = boardState.tables
+    .map((table, index) => {
+      const summary = getMemberEntrySummary(table);
+      const request = table.myEntryRequest;
+      const activityAt = summary?.status === "confirmed"
+        ? request?.confirmed_at ?? request?.requested_at
+        : summary?.status === "rejected"
+          ? request?.rejected_at ?? request?.requested_at
+          : request?.requested_at;
+      return {
+        board: levels[index],
+        table,
+        summary,
+        activityTimestamp: Date.parse(activityAt ?? "") || 0
+      };
+    })
+    .filter(entry => entry.summary)
+    .sort((a, b) => b.activityTimestamp - a.activityTimestamp)[0];
+  const entrySummary = document.querySelector("#dashboard-entry-summary");
+  entrySummary.hidden = !latestMemberEntry;
+  if (latestMemberEntry) {
+    entrySummary.className = `dashboard-entry-summary ${latestMemberEntry.summary.status}`;
+    document.querySelector("#dashboard-entry-board").textContent =
+      `${t("Latest entry")} · ${latestMemberEntry.board.name}`;
+    document.querySelector("#dashboard-entry-state").textContent = latestMemberEntry.summary.statusLabel;
+    document.querySelector("#dashboard-entry-detail").textContent = latestMemberEntry.summary.detail;
+  }
+}
+
+function renderMemberEntryProgress(table) {
+  const summary = getMemberEntrySummary(table);
+  if (!summary) return "";
+
+  return `<div class="member-entry-progress ${summary.status}" role="status">
+    <span>${t("Your entry")}</span>
+    <strong>${summary.statusLabel}</strong>
+    ${summary.detail ? `<small>${summary.detail}</small>` : ""}
+  </div>`;
 }
 
 function renderTables() {
@@ -258,6 +350,7 @@ function renderTables() {
       </div>
       <p class="offer-label">${t("ENTRY VALUE")}</p>
       <h3 class="offer-amount">${formatNumber(entryPoints)}</h3>
+      ${renderMemberEntryProgress(table)}
       ${status}
       <details class="demo-history">
         <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
@@ -301,7 +394,12 @@ function renderBoard(index) {
   const pointsPerEntry = formatPoints(level.received) / 4;
   const numberBoards = table.numberQueues.map((queue, numberIndex) => {
     const positions = Array.from({ length: boardNumberCapacity }, (_, positionIndex) => {
-      const participant = queue[positionIndex];
+      const participantRecord = queue[positionIndex];
+      const participant = typeof participantRecord === "string"
+        ? participantRecord
+        : participantRecord?.username ?? "";
+      const isCurrentUser = typeof participantRecord === "object"
+        && participantRecord?.isCurrentUser === true;
       const positionNumber = positionIndex + 1;
       const centerCredit = numberIndex === 0 && positionIndex < 4;
       const status = participant
@@ -310,8 +408,8 @@ function renderBoard(index) {
           : t("Queue entry")
         : t("Available");
       const statusClass = participant ? centerCredit ? "center-credit" : "queue-entry" : "available";
-      return `<li class="demo-board-place ${statusClass}">
-        <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}</strong><span>${t("ENTRY")} · ${formatNumber(entryPoints)}</span></div>
+      return `<li class="demo-board-place ${statusClass} ${isCurrentUser ? "current-member-position" : ""}">
+        <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}${isCurrentUser ? ` · ${t("Your position")}` : ""}</strong><span>${t("ENTRY")} · ${formatNumber(entryPoints)}</span></div>
         <div class="demo-place-status"><span>${status}</span><strong>${participant ? `<span data-i18n-ignore>${participant}</span>` : ""}</strong></div>
       </li>`;
     }).join("");
@@ -327,6 +425,7 @@ function renderBoard(index) {
   const joinSection = `<section class="demo-join-board">
       <h4>${t("Join this board")}</h4>
       <p>${t("A proof is required before your request can be reviewed. Select a file and send it below.")}</p>
+      ${renderMemberEntryProgress(table)}
       ${renderPlanAttachment(index)}
     </section>`;
 
