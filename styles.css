@@ -13,6 +13,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+html.plan-file-picker-open { scroll-behavior: auto !important; }
 body { margin: 0; background: #050607; font-size: 14px; }
 a { color: inherit; }
 button, input, select { font: inherit; }
@@ -156,7 +157,9 @@ h1, h2, p { margin-top: 0; }
 .plan-proof-card { display: grid; gap: 9px; padding: 13px; border: 1px dashed #35373d; border-radius: 14px; background: #101113; }
 .plan-proof-card > div strong { color: #e7e8eb; font-size: 13px; }
 .plan-proof-card > div p, .plan-proof-card > small, .plan-proof-status { margin: 4px 0 0; color: #9aa3b1; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.plan-proof-select { width: 100%; }
+.plan-proof-select { position: relative; width: 100%; }
+.plan-proof-select:focus-within { outline: 2px solid var(--lime); outline-offset: 3px; }
+.plan-proof-select input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .plan-proof-card .level-action { width: 100%; margin: 0; }
 .plan-proof-preview { display: block; width: min(100%, 360px); max-height: 220px; overflow: hidden; border: 1px solid #35373d; border-radius: 12px; background: #08090b; }
 .plan-proof-preview[hidden], .plan-proof-preview img[hidden] { display: none; }

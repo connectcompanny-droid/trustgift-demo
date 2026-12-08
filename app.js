@@ -29,6 +29,7 @@ const boardState = {
     history: []
   }))
 };
+let planFilePickerScrollPosition = null;
 
 const formatPoints = value => Number(value);
 
@@ -376,8 +377,8 @@ function renderPlanAttachment(index) {
       <strong>${t("Add a proof for this entry")}</strong>
       <p>${t("Choose a photo or PDF up to 8 MB. It will be uploaded privately and sent with your entry request for review.")}</p>
     </div>
-    <label class="button plan-proof-select" for="plan-proof-file-${index}">${t("Add a file")}
-      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
+    <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-file-${index}">${t("Add a file")}
+      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf">
     </label>
     <small data-plan-proof-name>${t("No file selected.")}</small>
     <a class="plan-proof-preview" data-plan-proof-preview target="_blank" rel="noopener noreferrer" hidden>
@@ -458,9 +459,25 @@ function renderBoard(index) {
       ${renderBoardHistory(table)}
     </details>
   </article>`;
+  grid.querySelector("[data-plan-proof-file]")?.addEventListener("cancel", restorePlanFilePickerScroll);
+}
+
+function restorePlanFilePickerScroll() {
+  if (!planFilePickerScrollPosition) return;
+  const { left, top } = planFilePickerScrollPosition;
+  planFilePickerScrollPosition = null;
+  requestAnimationFrame(() => {
+    window.scrollTo({ left, top, behavior: "auto" });
+    document.documentElement.classList.remove("plan-file-picker-open");
+  });
 }
 
 grid.addEventListener("click", async event => {
+  if (event.target.closest("[data-plan-proof-selector]")) {
+    planFilePickerScrollPosition = { left: window.scrollX, top: window.scrollY };
+    document.documentElement.classList.add("plan-file-picker-open");
+    return;
+  }
   const copyPlanAddressButton = event.target.closest("[data-copy-plan-address]");
   if (copyPlanAddressButton) {
     try {
@@ -515,6 +532,7 @@ grid.addEventListener("change", event => {
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
     proofCard.querySelector("[data-send-plan-attachment]").disabled = true;
     status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    restorePlanFilePickerScroll();
     return;
   }
   proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
@@ -528,6 +546,7 @@ grid.addEventListener("change", event => {
     previewLink.hidden = false;
   }
   status.textContent = "";
+  restorePlanFilePickerScroll();
 });
 
 document.addEventListener("trustgift-language-change", renderTables);
