@@ -244,74 +244,140 @@
 
       <section id="admin-tools-view" class="view page-view" hidden>
         <div class="admin-tools">
-          <div class="page-title"><span class="page-icon">⚙</span><div><h1>Administrator</h1><p>Invite support staff securely</p></div></div>
-          <section class="surface-card admin-invitations">
-            <div class="profile-section-title"><h2>Support inbox</h2><p>View and reply to member support requests.</p></div>
-            <div class="support-admin-summary">
-              <strong id="admin-support-open-count">0 open requests</strong>
-              <a class="button" href="#support-admin">Open support inbox</a>
+          <div class="page-title"><span class="page-icon">⚙</span><div><h1>Administrator</h1><p>Operational overview and review queue</p></div></div>
+          <section class="admin-kpi-bar" aria-label="Operational indicators">
+            <div class="admin-plan-metrics admin-kpi-grid">
+              <article class="admin-plan-metric admin-kpi-card admin-kpi-pending">
+                <span>Pending requests</span><strong id="admin-plan-pending-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Accepted requests</span><strong id="admin-plan-confirmed-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Rejected requests</span><strong id="admin-plan-rejected-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Proofs received</span><strong id="admin-plan-files-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card admin-kpi-support">
+                <span>Open support conversations</span>
+                <strong id="admin-support-open-count">—</strong>
+                <a href="#support-admin">Open support inbox</a>
+              </article>
             </div>
-            <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
+            <div class="admin-kpi-controls">
+              <button class="button" id="refresh-plan-activity" type="button">Refresh all data</button>
+              <p class="auth-status" id="admin-plan-activity-status" role="status" aria-live="polite"></p>
+              <p class="auth-status" id="admin-entry-review-status" role="status" aria-live="polite"></p>
+            </div>
           </section>
-          <section class="surface-card admin-invitations">
-            <div class="profile-section-title">
-              <h2>Members and plan activity</h2>
-              <p>Review entry requests and accept or reject them after checking member details and proof.</p>
-            </div>
-            <button class="button" id="refresh-plan-activity" type="button">Refresh activity</button>
-            <p class="auth-status" id="admin-plan-activity-status" role="status"></p>
-            <section class="admin-entry-review" aria-labelledby="admin-entry-review-title">
+
+          <div class="admin-tabs" role="tablist" aria-label="Administrator sections">
+            <button class="admin-tab" id="admin-tab-review" type="button" role="tab" aria-controls="admin-panel-review" aria-selected="true" tabindex="0" data-admin-tab="review">Review entries</button>
+            <button class="admin-tab" id="admin-tab-centers" type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO</button>
+            <button class="admin-tab" id="admin-tab-audit" type="button" role="tab" aria-controls="admin-panel-audit" aria-selected="false" tabindex="-1" data-admin-tab="audit">Audit &amp; history</button>
+            <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support &amp; team</button>
+          </div>
+
+          <section class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0">
+            <section class="surface-card admin-entry-review" aria-labelledby="admin-entry-review-title">
               <div class="admin-plan-chart-heading">
-                <h3 id="admin-entry-review-title">Entry requests</h3>
-                <p>Review the member details and proof before accepting or rejecting each request.</p>
+                <h2 id="admin-entry-review-title">Review pending entry requests</h2>
+                <p>Check the member identity and proof before deciding. Accepting changes a real request; rejection requires confirmation.</p>
               </div>
-              <p class="auth-status" id="admin-entry-review-status" role="status"></p>
+              <div class="admin-entry-filters" role="group" aria-label="Plan request filters">
+                <label for="admin-entry-plan-filter">Plan
+                  <select id="admin-entry-plan-filter">
+                    <option value="all">All plans</option>
+                    <option value="bronze">Bronze</option>
+                    <option value="silver">Silver</option>
+                    <option value="gold">Gold</option>
+                    <option value="platinum">Platinum</option>
+                    <option value="palladium">Palladium</option>
+                  </select>
+                </label>
+                <label class="admin-entry-search" for="admin-entry-search">Search
+                  <input id="admin-entry-search" type="search" autocomplete="off" placeholder="Username, name or e-mail">
+                </label>
+              </div>
               <div class="admin-entry-request-list" id="admin-entry-request-list" role="list" aria-live="polite"></div>
             </section>
-            <div class="admin-plan-metrics">
-              <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">0</strong></article>
-              <article class="admin-plan-metric"><span>PENDING ENTRIES</span><strong id="admin-plan-pending-count">0</strong></article>
-              <article class="admin-plan-metric"><span>ACCEPTED ENTRIES</span><strong id="admin-plan-confirmed-count">0</strong></article>
-              <article class="admin-plan-metric"><span>REJECTED ENTRIES</span><strong id="admin-plan-rejected-count">0</strong></article>
-              <article class="admin-plan-metric"><span>FILES RECEIVED</span><strong id="admin-plan-files-count">0</strong></article>
-            </div>
-            <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
-              <div class="admin-plan-chart-heading">
-                <div><h3 id="admin-plan-chart-title">Members by board</h3><p>Signed-in member activity by selected board</p></div>
+          </section>
+
+          <section class="admin-tab-panel" id="admin-panel-centers" role="tabpanel" aria-labelledby="admin-tab-centers" tabindex="0" hidden>
+            <section class="surface-card admin-center-panel">
+              <div class="profile-section-title">
+                <h2>Plans, 3 centers &amp; FIFO</h2>
+                <p>Persisted beneficiaries, gifts and active-cycle positions from Supabase. No sample members are shown.</p>
               </div>
-              <div class="admin-plan-chart" id="admin-plan-chart" role="img" aria-label="Member activity by board"></div>
+              <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
+                <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
+              </div>
             </section>
-            <div class="admin-plan-activity-scroll">
-              <table class="leaderboard-table">
-                <thead><tr><th>MEMBER</th><th>BOARD</th><th>SELECTED</th><th>ENTRY REQUESTS</th><th>FILES</th><th>LATEST ACTIVITY</th></tr></thead>
-                <tbody id="admin-plan-activity-rows"><tr><td colspan="6" class="leaderboard-empty">Load member activity.</td></tr></tbody>
-              </table>
-            </div>
           </section>
-          <section class="surface-card admin-invitations">
-            <div class="profile-section-title"><h2>Support invitations</h2><p>Only the project owner can grant administrator access. This panel creates support-agent invitations only.</p></div>
-            <form id="support-invitation-form">
-              <label for="support-invitation-email">Staff e-mail address</label>
-              <div class="admin-invite-row">
-                <input id="support-invitation-email" name="email" type="email" autocomplete="email" placeholder="agent@example.com" required>
-                <button class="button" type="submit">Create invitation link</button>
+
+          <section class="admin-tab-panel" id="admin-panel-audit" role="tabpanel" aria-labelledby="admin-tab-audit" tabindex="0" hidden>
+            <section class="surface-card admin-invitations">
+              <div class="admin-plan-metrics admin-audit-summary">
+                <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">—</strong></article>
               </div>
-            </form>
-            <p class="field-hint">The invited person completes the regular sign-up, accepts the terms, and confirms this e-mail. The link expires in 7 days; send it to them yourself.</p>
-            <p class="auth-status" id="support-invitation-status" role="status"></p>
-            <div class="admin-invite-result" id="support-invitation-result" hidden>
-              <a id="support-invitation-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-              <button class="button secondary-copy" id="copy-support-invitation" type="button">Copy invitation link</button>
-            </div>
+              <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
+                <div class="admin-plan-chart-heading">
+                  <div><h2 id="admin-plan-chart-title">Members by board</h2><p>Signed-in member activity by selected board</p></div>
+                </div>
+                <div class="admin-plan-chart" id="admin-plan-chart" role="img" aria-label="Member activity by board"></div>
+              </section>
+              <div class="admin-audit-filter">
+                <label for="admin-activity-status-filter">Filter by status</label>
+                <select id="admin-activity-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div class="admin-plan-activity-scroll" tabindex="0" role="region" aria-label="Plan activity history">
+                <table class="leaderboard-table">
+                  <thead><tr><th>MEMBER</th><th>BOARD</th><th>SELECTED</th><th>ENTRY REQUESTS</th><th>FILES</th><th>LATEST ACTIVITY</th></tr></thead>
+                  <tbody id="admin-plan-activity-rows"><tr><td colspan="6" class="leaderboard-empty">Load member activity.</td></tr></tbody>
+                </table>
+              </div>
+            </section>
           </section>
-          <section class="surface-card admin-invitations">
-            <div class="profile-section-title"><h2>Support access</h2><p>Revoke pending invitations or remove an agent's access. Administrator access cannot be changed here.</p></div>
-            <button class="button" id="refresh-support-access" type="button">Refresh access list</button>
-            <p class="auth-status" id="support-access-status" role="status"></p>
-            <div class="support-access-columns">
-              <section><h3>Agents</h3><div id="support-agent-list"><p>Load the current support agents.</p></div></section>
-              <section><h3>Invitations</h3><div id="support-invitation-list"><p>Load the current invitations.</p></div></section>
-            </div>
+
+          <section class="admin-tab-panel" id="admin-panel-support" role="tabpanel" aria-labelledby="admin-tab-support" tabindex="0" hidden>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Support inbox</h2><p>View and reply to member support requests.</p></div>
+              <div class="support-admin-summary">
+                <a class="button" href="#support-admin">Open support inbox</a>
+              </div>
+              <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
+            </section>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Support invitations</h2><p>Only the project owner can grant administrator access. This panel creates support-agent invitations only.</p></div>
+              <form id="support-invitation-form">
+                <label for="support-invitation-email">Staff e-mail address</label>
+                <div class="admin-invite-row">
+                  <input id="support-invitation-email" name="email" type="email" autocomplete="email" placeholder="agent@example.com" required>
+                  <button class="button" type="submit">Create invitation link</button>
+                </div>
+              </form>
+              <p class="field-hint">The invited person completes the regular sign-up, accepts the terms, and confirms this e-mail. The link expires in 7 days; send it to them yourself.</p>
+              <p class="auth-status" id="support-invitation-status" role="status"></p>
+              <div class="admin-invite-result" id="support-invitation-result" hidden>
+                <a id="support-invitation-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                <button class="button secondary-copy" id="copy-support-invitation" type="button">Copy invitation link</button>
+              </div>
+            </section>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Support access</h2><p>Revoke pending invitations or remove an agent's access. Administrator access cannot be changed here.</p></div>
+              <button class="button" id="refresh-support-access" type="button">Refresh access list</button>
+              <p class="auth-status" id="support-access-status" role="status"></p>
+              <div class="support-access-columns">
+                <section><h3>Agents</h3><div id="support-agent-list"><p>Load the current support agents.</p></div></section>
+                <section><h3>Invitations</h3><div id="support-invitation-list"><p>Load the current invitations.</p></div></section>
+              </div>
+            </section>
           </section>
         </div>
       </section>

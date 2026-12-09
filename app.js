@@ -1870,17 +1870,16 @@ async function loadAdminSupportSummary() {
   const count = document.querySelector("#admin-support-open-count");
   if (!canManageSupportInbox()) return;
   try {
-    const { data, error } = await supabaseClient
+    const { count: openCount, error } = await supabaseClient
       .from("support_threads")
-      .select("id, status")
-      .in("status", ["open", "waiting"])
-      .limit(100);
+      .select("id", { count: "exact", head: true })
+      .in("status", ["open", "waiting"]);
     if (error) throw error;
-    const openCount = data?.length ?? 0;
-    count.textContent = `${openCount} open ${openCount === 1 ? "request" : "requests"}`;
+    count.textContent = String(openCount ?? 0);
     status.textContent = "";
   } catch (error) {
     console.error("Could not load support inbox summary.", error);
+    count.textContent = "—";
     status.textContent = `Could not load support requests: ${authErrorMessage(error)}`;
   }
 }
@@ -1891,18 +1890,20 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   card.setAttribute("role", "listitem");
 
   const fullName = [request.first_name, request.last_name].filter(Boolean).join(" ");
-  const displayName = fullName || (request.username ? `@${request.username}` : t("Member"));
+  const displayName = fullName || t("Member");
   const info = document.createElement("div");
   info.className = "admin-entry-request-info";
 
   const heading = document.createElement("div");
   heading.className = "admin-entry-request-heading";
   const identity = document.createElement("div");
+  identity.className = "admin-entry-request-identity";
   const name = document.createElement("h4");
   name.textContent = displayName;
   identity.append(name);
-  if (request.username && fullName) {
+  if (request.username) {
     const username = document.createElement("small");
+    username.className = "admin-entry-request-username";
     username.textContent = `@${request.username}`;
     identity.append(username);
   }
@@ -2003,27 +2004,51 @@ function createAdminEntryReviewActions(activityId, { compact = false, acceptDisa
   return actions;
 }
 
+let adminEntryRequests = [];
+let adminEntryRequestLoadError = "";
+
+function renderAdminEntryRequests() {
+  const list = document.querySelector("#admin-entry-request-list");
+  const planFilter = document.querySelector("#admin-entry-plan-filter").value;
+  const search = document.querySelector("#admin-entry-search").value.trim().toLocaleLowerCase();
+  const filteredRequests = adminEntryRequests.filter(({ request }) => {
+    if (planFilter !== "all" && request.plan_key !== planFilter) return false;
+    if (!search) return true;
+    const searchText = [
+      request.username ? `@${request.username}` : null,
+      request.first_name,
+      request.last_name,
+      request.email
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
+    return searchText.includes(search);
+  });
+
+  list.replaceChildren();
+  if (!filteredRequests.length) {
+    const empty = document.createElement("p");
+    empty.className = "admin-entry-empty";
+    empty.textContent = adminEntryRequestLoadError
+      || (adminEntryRequests.length ? t("No requests match the current filters.") : t("No pending entry requests."));
+    list.append(empty);
+    return;
+  }
+  list.append(...filteredRequests.map(({ request, proofUrl, proofError }) =>
+    createAdminEntryRequestCard(request, proofUrl, proofError)
+  ));
+}
+
 async function loadAdminEntryRequests() {
   if (!isTrustGiftAdmin()) return;
   const status = document.querySelector("#admin-entry-review-status");
-  const list = document.querySelector("#admin-entry-request-list");
-  list.replaceChildren();
   status.textContent = t("Loading entry requests…");
+  adminEntryRequestLoadError = "";
 
   try {
     const { data: requests, error } = await supabaseClient.rpc("admin_plan_entry_requests");
     if (error) throw error;
-    if (!requests?.length) {
-      const empty = document.createElement("p");
-      empty.className = "admin-entry-empty";
-      empty.textContent = t("No pending entry requests.");
-      list.append(empty);
-      status.textContent = "";
-      return;
-    }
 
     let failedProofLinks = 0;
-    const cards = await Promise.all(requests.map(async request => {
+    adminEntryRequests = await Promise.all((requests ?? []).map(async request => {
       let proofUrl = null;
       let proofError = null;
       if (request.attachment_path) {
@@ -2039,9 +2064,13 @@ async function loadAdminEntryRequests() {
           console.error("Could not create a signed URL for an entry proof.", error);
         }
       }
-      return createAdminEntryRequestCard(request, proofUrl, proofError);
+      return { request, proofUrl, proofError };
     }));
-    list.append(...cards);
+    renderAdminEntryRequests();
+    if (!requests?.length) {
+      status.textContent = "";
+      return;
+    }
     status.textContent = failedProofLinks
       ? t("{count} pending requests shown; {failed} proof links could not be opened. Refresh to retry.", {
         count: requests.length,
@@ -2050,7 +2079,38 @@ async function loadAdminEntryRequests() {
       : t("Showing {count} pending entry requests.", { count: requests.length });
   } catch (error) {
     console.error("Could not load pending entry requests for the administrator.", error);
-    status.textContent = t("Could not load entry requests: {error}", { error: authErrorMessage(error) });
+    adminEntryRequests = [];
+    adminEntryRequestLoadError = t("Could not load entry requests: {error}", { error: authErrorMessage(error) });
+    renderAdminEntryRequests();
+    status.textContent = adminEntryRequestLoadError;
+  }
+}
+
+function applyAdminActivityStatusFilter() {
+  const rows = document.querySelector("#admin-plan-activity-rows");
+  const selectedStatus = document.querySelector("#admin-activity-status-filter").value;
+  const activityRows = [...rows.querySelectorAll("tr[data-entry-statuses]")];
+  let visibleRows = 0;
+  activityRows.forEach(row => {
+    const statuses = row.dataset.entryStatuses.split(" ").filter(Boolean);
+    const isVisible = selectedStatus === "all" || statuses.includes(selectedStatus);
+    row.hidden = !isVisible;
+    if (isVisible) visibleRows += 1;
+    row.querySelectorAll(".admin-plan-entry").forEach(entry => {
+      entry.hidden = selectedStatus !== "all" && entry.dataset.entryStatus !== selectedStatus;
+    });
+  });
+
+  rows.querySelector(".admin-activity-filter-empty")?.remove();
+  if (selectedStatus !== "all" && activityRows.length && !visibleRows) {
+    const row = document.createElement("tr");
+    row.className = "admin-activity-filter-empty";
+    const empty = document.createElement("td");
+    empty.colSpan = 6;
+    empty.className = "leaderboard-empty";
+    empty.textContent = t("No activity for the selected status.");
+    row.append(empty);
+    rows.append(row);
   }
 }
 
@@ -2062,7 +2122,7 @@ async function loadAdminPlanActivity() {
   const refresh = document.querySelector("#refresh-plan-activity");
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
-  loadAdminEntryRequests();
+  await loadAdminEntryRequests();
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
@@ -2119,12 +2179,18 @@ async function loadAdminPlanActivity() {
     }
 
     const fileUrls = new Map();
+    let failedFileLinks = 0;
     await Promise.all([...groups.values()].flatMap(group => group.files.map(async file => {
-      const { data, error: signedUrlError } = await supabaseClient.storage
-        .from("support-attachments")
-        .createSignedUrl(file.attachment_path, 600);
-      if (signedUrlError) throw signedUrlError;
-      fileUrls.set(file.id, data.signedUrl);
+      try {
+        const { data, error: signedUrlError } = await supabaseClient.storage
+          .from("support-attachments")
+          .createSignedUrl(file.attachment_path, 600);
+        if (signedUrlError) throw signedUrlError;
+        fileUrls.set(file.id, data.signedUrl);
+      } catch (error) {
+        failedFileLinks += 1;
+        console.error("Could not create a signed URL for an activity attachment.", error);
+      }
     })));
 
     document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
@@ -2166,6 +2232,10 @@ async function loadAdminPlanActivity() {
     [...groups.values()].forEach(group => {
       const profile = profilesById.get(group.userId);
       const row = document.createElement("tr");
+      row.dataset.entryStatuses = group.entries
+        .map(entry => entry.entry_status)
+        .filter(Boolean)
+        .join(" ");
       const memberCell = document.createElement("td");
       const member = document.createElement("div");
       member.className = "admin-plan-member";
@@ -2194,6 +2264,7 @@ async function loadAdminPlanActivity() {
         group.entries.forEach(entry => {
           const entryRow = document.createElement("div");
           entryRow.className = "admin-plan-entry";
+          entryRow.dataset.entryStatus = entry.entry_status || "pending";
           const state = document.createElement("span");
           const isConfirmed = entry.entry_status === "confirmed";
           const isRejected = entry.entry_status === "rejected";
@@ -2219,17 +2290,25 @@ async function loadAdminPlanActivity() {
         group.files.forEach(file => {
           const fileRow = document.createElement("div");
           fileRow.className = "admin-plan-file-row";
-          const fileLink = document.createElement("a");
-          fileLink.className = "admin-plan-file";
-          fileLink.href = fileUrls.get(file.id);
-          fileLink.target = "_blank";
-          fileLink.rel = "noopener noreferrer";
-          fileLink.textContent = file.attachment_name || t("Open attachment");
+          const fileUrl = fileUrls.get(file.id);
+          if (fileUrl) {
+            const fileLink = document.createElement("a");
+            fileLink.className = "admin-plan-file";
+            fileLink.href = fileUrl;
+            fileLink.target = "_blank";
+            fileLink.rel = "noopener noreferrer";
+            fileLink.textContent = file.attachment_name || t("Open attachment");
+            fileRow.append(fileLink);
+          } else {
+            const unavailable = document.createElement("span");
+            unavailable.textContent = t("Proof link unavailable. Refresh to try again.");
+            fileRow.append(unavailable);
+          }
           const timestamp = document.createElement("small");
           timestamp.textContent = new Date(file.created_at).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
-          fileRow.append(fileLink, timestamp);
+          fileRow.append(timestamp);
           if (pendingEntry && file === group.files[0]) {
             fileRow.append(createAdminEntryReviewActions(pendingEntry.id, { compact: true }));
           }
@@ -2244,7 +2323,13 @@ async function loadAdminPlanActivity() {
       row.append(memberCell, planCell, selectedCell, entriesCell, filesCell, latestCell);
       rows.append(row);
     });
-    status.textContent = t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
+    applyAdminActivityStatusFilter();
+    status.textContent = failedFileLinks
+      ? t("Showing {count} member-board records; {failed} proof links could not be opened.", {
+        count: groups.size,
+        failed: failedFileLinks
+      })
+      : t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
   } catch (error) {
     console.error("Could not load plan activity for the administrator.", error);
     status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });
@@ -2253,8 +2338,211 @@ async function loadAdminPlanActivity() {
   }
 }
 
-document.querySelector("#refresh-plan-activity").addEventListener("click", () => {
-  loadAdminPlanActivity();
+function renderAdminCenterSummary() {
+  const summary = document.querySelector("#admin-centers-summary");
+  summary.replaceChildren();
+  if (!currentUser || boardsLoadedForUserId !== currentUser.id) {
+    const empty = document.createElement("p");
+    empty.className = "admin-center-empty";
+    empty.textContent = t("Center data is not available. Refresh to load persisted board state.");
+    summary.append(empty);
+    return;
+  }
+
+  boardState.tables.forEach((table, tableIndex) => {
+    const level = levels[tableIndex];
+    if (!level || !Array.isArray(table.centers) || table.centers.length !== parallelCenterCount) return;
+    const plan = document.createElement("section");
+    plan.className = "admin-center-plan";
+    const heading = document.createElement("h3");
+    heading.textContent = level.name;
+    plan.append(heading);
+
+    const centers = document.createElement("div");
+    centers.className = "admin-parallel-centers-grid";
+    table.centers.forEach(center => {
+      const card = document.createElement("article");
+      card.className = "admin-parallel-center-card";
+      const centerHeading = document.createElement("div");
+      centerHeading.className = "admin-center-card-heading";
+      const title = document.createElement("h4");
+      title.textContent = t("CENTER {number}", { number: center.centerNumber });
+      centerHeading.append(title);
+      if (table.isUnlocked) {
+        const active = document.createElement("span");
+        active.className = "admin-center-active";
+        active.textContent = t("Active");
+        centerHeading.append(active);
+      }
+
+      const beneficiary = document.createElement("div");
+      beneficiary.className = "admin-center-beneficiary";
+      const beneficiaryLabel = document.createElement("span");
+      beneficiaryLabel.textContent = t("Beneficiary");
+      const beneficiaryName = document.createElement("strong");
+      beneficiaryName.textContent = center.centerUser || t("Unassigned");
+      beneficiary.append(beneficiaryLabel, beneficiaryName);
+
+      const uniqueId = document.createElement("div");
+      uniqueId.className = "admin-center-unique-id";
+      const uniqueIdLabel = document.createElement("span");
+      uniqueIdLabel.textContent = t("Beneficiary ID");
+      const uniqueIdValue = document.createElement("strong");
+      uniqueIdValue.textContent = center.centerId || t("Unassigned");
+      uniqueId.append(uniqueIdLabel, uniqueIdValue);
+
+      const metrics = document.createElement("div");
+      metrics.className = "admin-center-metrics";
+      const giftsMetric = document.createElement("div");
+      const giftsLabel = document.createElement("span");
+      giftsLabel.textContent = t("Gifts received");
+      const giftsCount = document.createElement("strong");
+      giftsCount.textContent = String(center.giftsReceivedCount);
+      giftsMetric.append(giftsLabel, giftsCount);
+      const progressMetric = document.createElement("div");
+      const progressLabel = document.createElement("span");
+      progressLabel.textContent = t("{count}/10 positions filled", { count: center.entriesThisCycle });
+      const progressTrack = document.createElement("div");
+      progressTrack.className = "admin-center-progress";
+      progressTrack.setAttribute("role", "progressbar");
+      progressTrack.setAttribute("aria-valuemin", "0");
+      progressTrack.setAttribute("aria-valuemax", String(boardPositionCount));
+      progressTrack.setAttribute("aria-valuenow", String(center.entriesThisCycle));
+      const progressBar = document.createElement("span");
+      progressBar.style.width = `${Math.round((center.entriesThisCycle / boardPositionCount) * 100)}%`;
+      progressTrack.append(progressBar);
+      progressMetric.append(progressLabel, progressTrack);
+      metrics.append(giftsMetric, progressMetric);
+
+      const positionsHeading = document.createElement("h5");
+      positionsHeading.textContent = t("10 Gift Positions");
+      const positions = document.createElement("div");
+      positions.className = "ten-positions-grid admin-ten-positions-grid";
+      center.positions.forEach(position => {
+        const positionCard = document.createElement("div");
+        positionCard.className = "admin-center-position";
+        const place = document.createElement("strong");
+        place.textContent = t("Place {number}", { number: position.placeNumber });
+        const member = document.createElement("span");
+        member.className = "admin-center-position-member";
+        member.textContent = position.username || t("Available");
+        const status = document.createElement("span");
+        const statusClass = position.status.replace("_", "-");
+        status.className = `position-status-tag ${statusClass}`;
+        const statusLabel = {
+          available: "Available",
+          "in-line": "In Line",
+          validated: "Validated",
+          completed: "Completed"
+        }[statusClass];
+        status.textContent = t(statusLabel);
+        positionCard.append(place, member, status);
+        positions.append(positionCard);
+      });
+
+      const queue = document.createElement("section");
+      queue.className = "admin-center-queue";
+      const queueHeading = document.createElement("h5");
+      queueHeading.textContent = t("FIFO Waiting Queue");
+      const queueCount = document.createElement("p");
+      queueCount.textContent = t("Total members: {count}", { count: center.fifoQueue.length });
+      const next = document.createElement("p");
+      next.textContent = t("Next eligible member: {member}", {
+        member: center.fifoQueue[0]?.username || t("None")
+      });
+      queue.append(queueHeading, queueCount, next);
+      if (!center.fifoQueue.length) {
+        const emptyQueue = document.createElement("p");
+        emptyQueue.className = "admin-center-empty";
+        emptyQueue.textContent = t("No members waiting in queue yet.");
+        queue.append(emptyQueue);
+      } else {
+        const queueList = document.createElement("ol");
+        queueList.className = "admin-center-fifo-list";
+        center.fifoQueue.forEach(entry => {
+          const item = document.createElement("li");
+          const order = document.createElement("strong");
+          order.textContent = String(entry.order);
+          const username = document.createElement("span");
+          username.textContent = entry.username;
+          const queueStatus = document.createElement("span");
+          const queueStatusClass = entry.status.replace("_", "-");
+          queueStatus.className = `position-status-tag ${queueStatusClass}`;
+          const queueStatusLabel = {
+            available: "Available",
+            "in-line": "In Line",
+            validated: "Validated",
+            completed: "Completed"
+          }[queueStatusClass];
+          queueStatus.textContent = t(queueStatusLabel);
+          item.append(order, username, queueStatus);
+          queueList.append(item);
+        });
+        queue.append(queueList);
+      }
+
+      card.append(centerHeading, beneficiary, uniqueId, metrics, positionsHeading, positions, queue);
+      centers.append(card);
+    });
+    plan.append(centers);
+    summary.append(plan);
+  });
+}
+
+const adminTabList = document.querySelector(".admin-tabs");
+function activateAdminTab(tabName, moveFocus = false) {
+  const tabs = [...adminTabList.querySelectorAll("[data-admin-tab]")];
+  const selectedTab = tabs.find(tab => tab.dataset.adminTab === tabName);
+  if (!selectedTab) return;
+  tabs.forEach(tab => {
+    const isSelected = tab === selectedTab;
+    tab.setAttribute("aria-selected", String(isSelected));
+    tab.tabIndex = isSelected ? 0 : -1;
+    document.querySelector(`#${tab.getAttribute("aria-controls")}`).hidden = !isSelected;
+  });
+  if (moveFocus) selectedTab.focus();
+}
+
+adminTabList.addEventListener("click", event => {
+  const tab = event.target.closest("[data-admin-tab]");
+  if (tab) activateAdminTab(tab.dataset.adminTab);
+});
+
+adminTabList.addEventListener("keydown", event => {
+  const tabs = [...adminTabList.querySelectorAll("[data-admin-tab]")];
+  const currentIndex = tabs.indexOf(event.target.closest("[data-admin-tab]"));
+  if (currentIndex < 0) return;
+  let nextIndex = currentIndex;
+  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+  else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  activateAdminTab(tabs[nextIndex].dataset.adminTab, true);
+});
+
+document.querySelector("#admin-entry-plan-filter").addEventListener("change", renderAdminEntryRequests);
+document.querySelector("#admin-entry-search").addEventListener("input", renderAdminEntryRequests);
+document.querySelector("#admin-activity-status-filter").addEventListener("change", applyAdminActivityStatusFilter);
+
+document.querySelector("#refresh-plan-activity").addEventListener("click", async event => {
+  const refresh = event.currentTarget;
+  refresh.disabled = true;
+  try {
+    await Promise.all([
+      loadAdminPlanActivity(),
+      loadAdminSupportSummary(),
+      loadBoardsState()
+    ]);
+    renderAdminCenterSummary();
+  } catch (error) {
+    console.error("Could not refresh administrator data.", error);
+    document.querySelector("#admin-plan-activity-status").textContent =
+      t("Could not refresh administrator data: {error}", { error: authErrorMessage(error) });
+  } finally {
+    refresh.disabled = false;
+  }
 });
 
 const handleAdminEntryReview = async event => {
@@ -2280,6 +2568,7 @@ const handleAdminEntryReview = async event => {
     if (action === "accept") {
       try {
         await loadBoardsState();
+        renderAdminCenterSummary();
       } catch (error) {
         boardRefreshError = error;
         console.error("Entry was accepted, but the board view could not be refreshed.", error);
@@ -2312,6 +2601,8 @@ async function loadActiveRouteData() {
     startSupportInboxUpdates();
     await loadSupportInbox();
   } else if (route === "admin-tools" && isTrustGiftAdmin()) {
+    await loadBoardsState();
+    renderAdminCenterSummary();
     await loadSupportAccess();
     await loadAdminSupportSummary();
     await loadAdminPlanActivity();
