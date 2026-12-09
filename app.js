@@ -8,30 +8,58 @@ const levels = [
   { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
 const planPaymentAddress = "0xeb19059D61092F21F87f3034a32dbE3E5f1Af961";
-const boardNumberCount = 3;
-const boardNumberCapacity = 10;
+const parallelCenterCount = 3;
+const boardPositionCount = 10;
 
 const grid = document.querySelector("#levels-grid");
-const boardState = {
-  unlockedThrough: 0,
-  activeBoardIndex: null,
-  tables: levels.map((_, index) => ({
-    isUnlocked: index === 0,
+
+function createEmptyParallelCenters() {
+  return Array.from({ length: parallelCenterCount }, (_, index) => ({
+    centerNumber: index + 1,
     centerUser: "",
+    centerId: "",
+    giftsReceivedCount: 0,
     isCurrentCenter: false,
+    positions: Array.from({ length: boardPositionCount }, (_, positionIndex) => ({
+      placeNumber: positionIndex + 1,
+      username: "",
+      isCurrentUser: false,
+      status: "available"
+    })),
     entriesThisCycle: 0,
-    cycleParticipants: [],
-    numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
     myContribution: 0,
     myCredits: 0,
+    fifoQueue: []
+  }));
+}
+
+function createEmptyTable() {
+  return {
+    isUnlocked: false,
+    centerUser: "",
+    centerId: "",
+    giftsReceivedCount: 0,
+    isCurrentCenter: false,
+    entriesThisCycle: 0,
+    cycleParticipants: [],
+    centers: createEmptyParallelCenters(),
+    activeCenterIndex: 0,
+    fifoQueue: [],
+    completedCycles: 0,
+    centerPoints: 0,
     myEntryRequest: null,
     myPosition: null,
     history: []
-  }))
+  };
+}
+
+const boardState = {
+  unlockedThrough: 0,
+  activeBoardIndex: null,
+  tables: levels.map(() => createEmptyTable())
 };
-let planFilePickerScrollPosition = null;
 
 const formatPoints = value => Number(value);
 
@@ -68,21 +96,95 @@ function buildPublicAppUrl(searchParams = {}, hash = "") {
 function resetLocalBoardsState() {
   boardState.unlockedThrough = 0;
   boardState.activeBoardIndex = null;
-  boardState.tables = levels.map((_, index) => ({
-    isUnlocked: index === 0,
-    centerUser: "",
-    isCurrentCenter: false,
-    entriesThisCycle: 0,
-    cycleParticipants: [],
-    numberQueues: Array.from({ length: boardNumberCount }, () => []),
-    completedCycles: 0,
-    centerPoints: 0,
-    myContribution: 0,
-    myCredits: 0,
-    myEntryRequest: null,
-    myPosition: null,
-    history: []
-  }));
+  boardState.tables = levels.map(() => createEmptyTable());
+  boardsLoadedForUserId = null;
+}
+
+function formatBeneficiaryUniqueId(rawId) {
+  const cleaned = String(rawId ?? "").trim();
+  return cleaned || t("Unassigned");
+}
+
+function buildParallelCentersFromRemote(remote) {
+  if (!Array.isArray(remote?.centers) || remote.centers.length !== parallelCenterCount) {
+    throw new Error(t("Parallel centers are unavailable. Apply the latest Supabase migration and refresh."));
+  }
+
+  return remote.centers.map((remoteCenter, centerIndex) => {
+    const entries = remoteCenter.entries;
+    const fifoQueue = remoteCenter.fifo_queue;
+    const entriesThisCycle = remoteCenter.entries_this_cycle;
+    if (Number(remoteCenter.center_number) !== centerIndex + 1
+        || !Array.isArray(entries)
+        || !Array.isArray(fifoQueue)
+        || typeof entriesThisCycle !== "number"
+        || entriesThisCycle < 0
+        || entriesThisCycle > boardPositionCount
+        || entries.length !== entriesThisCycle
+        || typeof remoteCenter.gifts_received_count !== "number"
+        || typeof remoteCenter.completed_cycles !== "number"
+        || typeof remoteCenter.center_points !== "number") {
+      throw new Error(t("Parallel center data is incomplete or inconsistent."));
+    }
+
+    const center = {
+      centerNumber: centerIndex + 1,
+      centerUser: remoteCenter.center_username ?? "",
+      centerId: formatBeneficiaryUniqueId(remoteCenter.center_user_id),
+      giftsReceivedCount: remoteCenter.gifts_received_count,
+      isCurrentCenter: remoteCenter.is_current_center === true,
+      positions: Array.from({ length: boardPositionCount }, (_, index) => ({
+        placeNumber: index + 1,
+        username: "",
+        isCurrentUser: false,
+        status: "available"
+      })),
+      entriesThisCycle,
+      completedCycles: remoteCenter.completed_cycles,
+      centerPoints: remoteCenter.center_points,
+      fifoQueue: []
+    };
+
+    entries.forEach((entry, entryIndex) => {
+      const slotNumber = Number(entry.slot_number);
+      if (slotNumber !== entryIndex + 1 || !entry.username) {
+        throw new Error(t("Parallel center positions are not in FIFO order."));
+      }
+      const isCurrentUser = entry.is_current_user === true;
+      const status = entry.status || (isCurrentUser ? "validated" : "in_line");
+      if (!["in_line", "validated", "completed"].includes(status)) {
+        throw new Error(t("Parallel center position has an invalid status."));
+      }
+      center.positions[entryIndex] = {
+        placeNumber: slotNumber,
+        username: entry.username,
+        isCurrentUser,
+        status
+      };
+    });
+
+    center.fifoQueue = fifoQueue.map((entry, entryIndex) => {
+      if (entry.order !== entryIndex + 1 || !entry.username) {
+        throw new Error(t("Parallel center queue is not in FIFO order."));
+      }
+      const isCurrentUser = entry.is_current_user === true;
+      const status = entry.status || (isCurrentUser ? "validated" : "in_line");
+      if (!["in_line", "validated", "completed"].includes(status)) {
+        throw new Error(t("Parallel center queue has an invalid status."));
+      }
+      return {
+        order: entry.order,
+        username: entry.username,
+        isCurrentUser,
+        status
+      };
+    });
+
+    if (center.fifoQueue.length !== center.entriesThisCycle) {
+      throw new Error(t("Parallel center queue and positions are inconsistent."));
+    }
+    return center;
+  });
 }
 
 async function loadBoardsState() {
@@ -92,30 +194,30 @@ async function loadBoardsState() {
     return;
   }
 
-  const userId = currentUser.id;
   const { data, error } = await supabaseClient.rpc("get_boards_state");
   if (error) throw error;
-  if (currentUser?.id !== userId) return;
+
   if (!Array.isArray(data)
       || data.length !== levels.length
-      || data.some(board => typeof board.my_contribution !== "number" || typeof board.my_credits !== "number")) {
-    throw new Error(t("Personal dashboard data is unavailable. Apply the latest database migrations and refresh."));
+      || data.some(board => typeof board.my_contribution !== "number"
+        || typeof board.my_credits !== "number"
+        || !Array.isArray(board.centers)
+        || board.centers.length !== parallelCenterCount)) {
+    throw new Error(t("Parallel centers are unavailable. Apply the latest Supabase migration and refresh."));
   }
 
-  const boardsByKey = new Map(data.map(item => [item.plan_key, item]));
+  const boardsByKey = new Map((Array.isArray(data) ? data : []).map(item => [item.plan_key, item]));
   let highestUnlockedIndex = 0;
 
   boardState.tables = levels.map((level, index) => {
     const remote = boardsByKey.get(level.key);
+    if (!remote) {
+      throw new Error(t("Parallel center data is incomplete or inconsistent."));
+    }
     if (remote?.is_unlocked) highestUnlockedIndex = Math.max(highestUnlockedIndex, index);
 
-    const entries = Array.isArray(remote?.entries) ? remote.entries : [];
-    const numberQueues = Array.from({ length: boardNumberCount }, () =>
-      entries.map(entry => ({
-        username: entry.username,
-        isCurrentUser: entry.is_current_user === true
-      })).filter(entry => entry.username)
-    );
+    const centers = buildParallelCentersFromRemote(remote);
+    const primaryCenter = centers[0];
 
     const history = (Array.isArray(remote?.history) ? remote.history : []).map(event => ({
       type: event.type,
@@ -123,6 +225,7 @@ async function loadBoardsState() {
       order: event.order,
       participant: event.participant,
       center: event.center,
+      centerNumber: Number(event.center_number ?? 1),
       previousCenter: event.center,
       nextCenter: event.nextCenter,
       boardName: event.boardName,
@@ -134,21 +237,28 @@ async function loadBoardsState() {
     }));
 
     return {
-      isUnlocked: remote?.is_unlocked === true,
-      centerUser: remote?.center_username ?? "",
-      isCurrentCenter: remote?.is_current_center === true,
-      entriesThisCycle: Number(remote?.entries_this_cycle ?? 0),
-      cycleParticipants: entries.map(entry => entry.username).filter(Boolean),
-      numberQueues,
-      completedCycles: Number(remote?.completed_cycles ?? 0),
-      centerPoints: Number(remote?.center_points ?? 0),
-      myContribution: Number(remote?.my_contribution ?? 0),
-      myCredits: Number(remote?.my_credits ?? 0),
+      isUnlocked: remote.is_unlocked === true,
+      centerUser: primaryCenter.centerUser,
+      centerId: primaryCenter.centerId,
+      giftsReceivedCount: primaryCenter.giftsReceivedCount,
+      isCurrentCenter: centers.some(center => center.isCurrentCenter),
+      entriesThisCycle: primaryCenter.entriesThisCycle,
+      cycleParticipants: primaryCenter.positions
+        .filter(position => position.username)
+        .map(position => position.username),
+      centers,
+      activeCenterIndex: 0,
+      fifoQueue: primaryCenter.fifoQueue,
+      completedCycles: primaryCenter.completedCycles,
+      centerPoints: primaryCenter.centerPoints,
+      myContribution: remote.my_contribution,
+      myCredits: remote.my_credits,
       myEntryRequest: remote?.my_entry_request ?? null,
       myPosition: remote?.my_position
         ? {
           cycleNumber: Number(remote.my_position.cycle_number),
           slotNumber: Number(remote.my_position.slot_number),
+          centerNumber: Number(remote.my_position.center_number),
           isCurrentCycle: remote.my_position.is_current_cycle === true
         }
         : null,
@@ -157,16 +267,16 @@ async function loadBoardsState() {
   });
 
   boardState.unlockedThrough = highestUnlockedIndex;
+  boardsLoadedForUserId = currentUser.id;
   renderTables();
 }
 
-async function recordPlanActivity(index, eventType) {
+async function recordPlanActivity(index, eventType, attachment = null) {
   if (!currentUser || !schemaReady) return;
   const { error } = await supabaseClient.from("plan_activity_events").insert({
     user_id: currentUser.id,
     plan_key: levels[index].key,
-    event_type: eventType,
-    entry_status: null
+    event_type: eventType
   });
   if (error) throw error;
 }
@@ -176,19 +286,19 @@ function renderBoardHistory(table) {
   return `<ol class="demo-history-list">${[...table.history].reverse().map(event => {
     let message;
     if (event.type === "entry") {
-      message = t("Entry {order} of cycle {cycle}: {participant} joined numbers {numbers}; sent {sent}; {center} received {received}.", {
+      message = t("Entry {order} of cycle {cycle}: {participant} joined CENTER {centerNumber}; sent {sent}; {center} received {received}.", {
         order: event.order,
         cycle: event.cycle,
         participant: event.participant,
-        numbers: (event.numbers ?? [1, 2, 3]).join(", "),
+        centerNumber: event.centerNumber,
         sent: formatNumber(event.sentPoints),
         center: event.center || t("Unassigned"),
         received: formatNumber(event.receivedPoints)
       });
     } else if (event.type === "advance") {
       message = t("Next board unlocked for {user}: {board}.", {
-        user: event.user || t("Unassigned"),
-        board: event.boardName
+        board: event.boardName,
+        user: event.user
       });
     } else {
       message = t("Cycle {cycle} complete: {previous} left the center; {next} is now the center. Total credited: {total}.", {
@@ -238,24 +348,39 @@ function getMemberEntrySummary(table) {
 }
 
 function renderDashboardSummary() {
-  const activeBoardCount = boardState.tables.filter(table => table.isUnlocked).length;
-  const personalDashboardReady = Boolean(currentUser && schemaReady);
-  const localEntries = personalDashboardReady
-    ? []
-    : boardState.tables.flatMap(table => table.history.filter(event => event.type === "entry"));
-  const totalContribution = personalDashboardReady
-    ? boardState.tables.reduce((total, table) => total + table.myContribution, 0)
-    : localEntries.reduce((total, event) => total + event.sentPoints, 0);
-  const totalCredits = personalDashboardReady
-    ? boardState.tables.reduce((total, table) => total + table.myCredits, 0)
-    : localEntries.reduce((total, event) => total + event.receivedPoints, 0);
+  const personalDashboardReady = Boolean(
+    currentUser && schemaReady && boardsLoadedForUserId === currentUser.id
+  );
+  document.querySelector("#dashboard-balance").textContent = t("Unavailable");
+  if (!personalDashboardReady) {
+    for (const selector of [
+      "#dashboard-active-boards",
+      "#dashboard-active-boards-note",
+      "#dashboard-directs",
+      "#dashboard-contributions",
+      "#dashboard-next-progress",
+      "#dashboard-next-note",
+      "#dashboard-credits"
+    ]) {
+      document.querySelector(selector).textContent = "—";
+    }
+    const entrySummary = document.querySelector("#dashboard-entry-summary");
+    entrySummary.hidden = true;
+    entrySummary.className = "dashboard-entry-summary";
+    document.querySelector("#dashboard-entry-board").textContent = "";
+    document.querySelector("#dashboard-entry-state").textContent = "";
+    document.querySelector("#dashboard-entry-detail").textContent = "";
+    return;
+  }
 
+  const activeBoardCount = boardState.tables.filter(table => table.isUnlocked).length;
+  const totalContribution = boardState.tables.reduce((total, table) => total + table.myContribution, 0);
+  const totalCredits = boardState.tables.reduce((total, table) => total + table.myCredits, 0);
   document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
   document.querySelector("#dashboard-active-boards-note").textContent = t("{count} locked", {
     count: levels.length - activeBoardCount
   });
   document.querySelector("#dashboard-contributions").textContent = formatNumber(totalContribution);
-  document.querySelector("#dashboard-balance").textContent = t("Unavailable");
   document.querySelector("#dashboard-credits").textContent = formatNumber(totalCredits);
 
   const nextBoardIndex = boardState.unlockedThrough + 1;
@@ -269,7 +394,7 @@ function renderDashboardSummary() {
     });
   } else {
     progressValue.textContent = "5/5";
-    progressNote.textContent = t("All 5 boards are available to you.");
+    progressNote.textContent = t("All 5 boards are unlocked.");
   }
 
   const latestMemberEntry = boardState.tables
@@ -312,6 +437,84 @@ function renderMemberEntryProgress(table) {
   </div>`;
 }
 
+function getPositionStatusMeta(statusKey) {
+  switch (statusKey) {
+    case "validated":
+      return { label: t("Validated"), cssClass: "validated" };
+    case "completed":
+      return { label: t("Completed"), cssClass: "completed" };
+    case "in_line":
+      return { label: t("In Line"), cssClass: "in-line" };
+    default:
+      return { label: t("Available"), cssClass: "available" };
+  }
+}
+
+function renderParallelCentersOverview(table) {
+  const centers = table.centers;
+  const activeIdx = Math.min(Math.max(Number(table.activeCenterIndex) || 0, 0), centers.length - 1);
+
+  return `<section class="parallel-centers-panel" aria-label="${t("3 Active Centers")}">
+    <div class="parallel-centers-header">
+      <div>
+        <h4>${t("3 Active Centers")} · ${t("Parallel system")}</h4>
+        <p>${t("Select a center to inspect its 10 numbered positions and FIFO queue.")}</p>
+      </div>
+      <span class="parallel-center-badge">${centers.length}/${parallelCenterCount} ${t("Active")}</span>
+    </div>
+    <div class="parallel-centers-grid" role="tablist">
+      ${centers.map((center, idx) => {
+        const isSelected = idx === activeIdx;
+        const barSegments = Array.from({ length: boardPositionCount }, (_, sIdx) => {
+          const filled = sIdx < center.entriesThisCycle;
+          return `<span class="center-segment ${filled ? "filled" : ""}" aria-hidden="true"></span>`;
+        }).join("");
+        return `<button
+          type="button"
+          role="tab"
+          aria-selected="${isSelected}"
+          data-select-center="${idx}"
+          class="parallel-center-card ${isSelected ? "selected" : ""}">
+          <div class="parallel-center-top">
+            <strong>CENTER ${center.centerNumber}</strong>
+            <span class="center-status-pill">${t("Active")}</span>
+          </div>
+          <div class="parallel-center-beneficiary" data-i18n-ignore>${center.centerUser || t("Awaiting assignment")}</div>
+          <small class="parallel-center-id" data-i18n-ignore>${center.centerId}</small>
+          <div class="center-progress-bars">${barSegments}</div>
+          <div class="parallel-center-meta">
+            <span>${t("{count}/10 positions filled", { count: center.entriesThisCycle })}</span>
+            <span>${t("{count} gifts", { count: center.giftsReceivedCount })} · ${formatNumber(center.centerPoints)}</span>
+          </div>
+        </button>`;
+      }).join("")}
+    </div>
+  </section>`;
+}
+
+function renderFifoQueueSection(center) {
+  const queueItems = center.fifoQueue;
+  const nextEligible = queueItems[0]?.username || t("Pending");
+
+  return `<section class="fifo-queue-panel" aria-label="${t("FIFO Waiting Queue")}">
+    <div class="fifo-queue-header">
+      <h4>${t("FIFO Waiting Queue")}</h4>
+      <span>${t("Total members")}: <strong>${queueItems.length}</strong></span>
+    </div>
+    <p class="fifo-next-member">${t("Next eligible member")}: <strong data-i18n-ignore>${nextEligible}</strong></p>
+    ${queueItems.length
+      ? `<ol class="fifo-queue-list">${queueItems.map(item => {
+          const meta = getPositionStatusMeta(item.status);
+          return `<li class="fifo-queue-item ${meta.cssClass} ${item.isCurrentUser ? "current-member-position" : ""}">
+            <span class="fifo-order">#${item.order}</span>
+            <strong data-i18n-ignore>@${item.username}${item.isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
+            <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
+          </li>`;
+        }).join("")}</ol>`
+      : `<p class="empty-copy">${t("No members waiting in queue yet.")}</p>`}
+  </section>`;
+}
+
 function renderTables() {
   if (boardState.activeBoardIndex !== null) {
     renderBoard(boardState.activeBoardIndex);
@@ -326,16 +529,19 @@ function renderTables() {
     const centerReward = formatPoints(level.received);
     const pointsPerEntry = centerReward / 4;
     const nextTableCopy = index < levels.length - 1
-      ? t("Your next board unlocks after this entry is approved.")
+      ? t("Four entries unlock the next table.")
       : t("This is the final configured table.");
-    const numberProgress = table.numberQueues.map((queue, numberIndex) =>
-      `<div><span>${t("Number {number}", { number: numberIndex + 1 })}</span><strong>${queue.length}/${boardNumberCapacity}</strong></div>`
+    const centers = table.centers;
+    const centerSummaryRows = centers.map(center =>
+      `<div><span>CENTER ${center.centerNumber}</span><strong>${center.entriesThisCycle}/${boardPositionCount} · ${t("{count} gifts", { count: center.giftsReceivedCount })}</strong></div>`
     ).join("");
     const status = unlocked
       ? `<div class="line-info demo-progress" role="status">
           <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
-          ${numberProgress}
-          <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardNumberCapacity}</strong></div>
+          <div><span>${t("Beneficiary ID")}</span><strong data-i18n-ignore>${table.centerId || t("Unassigned")}</strong></div>
+          ${centerSummaryRows}
+          <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardPositionCount}</strong></div>
+          <div><span>${t("Gifts received")}</span><strong>${table.giftsReceivedCount}</strong></div>
           <div><span>${t("Received this cycle")}</span><strong>${formatNumber(table.centerPoints)}</strong></div>
           <div><span>${t("Completed cycles")}</span><strong>${table.completedCycles}</strong></div>
           <p>${t("The first 4 joint entries each credit {share} to the center once (total {total}).", {
@@ -344,7 +550,7 @@ function renderTables() {
           })}</p>
           <p>${nextTableCopy}</p>
         </div>`
-      : `<div class="line-info"><p>${t("Your entry in the previous table must be approved to unlock this one.")}</p></div>`;
+      : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
     return `<article class="level-card ${unlocked ? "active-level" : "locked"}">
       <div class="level-meta">
         <span class="level-label">✧&nbsp; ${level.name}</span>
@@ -383,7 +589,7 @@ function renderPlanAttachment(index) {
     </label>
     <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint">${t("Enter the wallet address where you receive USDT on BNB Smart Chain (BEP-20). It must start with 0x and contain 40 hexadecimal characters.")}</small>
     <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-file-${index}">${t("Add a file")}
-      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf">
+      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
     </label>
     <small data-plan-proof-name>${t("No file selected.")}</small>
     <a class="plan-proof-preview" data-plan-proof-preview target="_blank" rel="noopener noreferrer" hidden>
@@ -400,107 +606,112 @@ function isValidBep20Address(value) {
 
 function updatePlanProofButton(proofCard) {
   const fileInput = proofCard.querySelector("[data-plan-proof-file]");
+  const addressInput = proofCard.querySelector("[data-plan-usdt-address]");
   const sendButton = proofCard.querySelector("[data-send-plan-attachment]");
-  sendButton.disabled = !fileInput.files[0];
+  sendButton.disabled = !fileInput.files[0] || !isValidBep20Address(addressInput.value.trim());
+}
+
+function clearSelectedPlanProof(proofCard, fileInput) {
+  const previewLink = proofCard.querySelector("[data-plan-proof-preview]");
+  const previewImage = proofCard.querySelector("[data-plan-proof-image]");
+  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
+  delete previewImage.dataset.objectUrl;
+  previewLink.hidden = true;
+  previewImage.hidden = true;
+  fileInput.value = "";
+  proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
 }
 
 function renderBoard(index) {
   const level = levels[index];
   const table = boardState.tables[index];
   const entryPoints = formatPoints(level.amount);
-  const pointsPerEntry = formatPoints(level.received) / 4;
-  const numberBoards = table.numberQueues.map((queue, numberIndex) => {
-    const positions = Array.from({ length: boardNumberCapacity }, (_, positionIndex) => {
-      const participantRecord = queue[positionIndex];
-      const participant = typeof participantRecord === "string"
-        ? participantRecord
-        : participantRecord?.username ?? "";
-      const isCurrentUser = typeof participantRecord === "object"
-        && participantRecord?.isCurrentUser === true;
-      const positionNumber = positionIndex + 1;
-      const centerCredit = numberIndex === 0 && positionIndex < 4;
-      const status = participant
-        ? centerCredit
-          ? t("Center credit: {amount}", { amount: formatNumber(pointsPerEntry) })
-          : t("Queue entry")
-        : t("Available");
-      const statusClass = participant ? centerCredit ? "center-credit" : "queue-entry" : "available";
-      return `<li class="demo-board-place ${statusClass} ${isCurrentUser ? "current-member-position" : ""}">
-        <div class="demo-place-heading"><strong>${t("Place #{number}", { number: positionNumber })}${isCurrentUser ? ` · ${t("Your position")}` : ""}</strong><span>${t("ENTRY")} · ${formatNumber(entryPoints)}</span></div>
-        <div class="demo-place-status"><span>${status}</span><strong>${participant ? `<span data-i18n-ignore>${participant}</span>` : ""}</strong></div>
-      </li>`;
-    }).join("");
+  const centers = table.centers;
+  const activeIdx = Math.min(Math.max(Number(table.activeCenterIndex) || 0, 0), centers.length - 1);
+  const activeCenter = centers[activeIdx];
+  const centerBeneficiary = activeCenter.centerUser || t("Awaiting assignment");
+  const centerBeneficiaryId = activeCenter.centerId;
+  const giftsReceivedCount = Number(activeCenter.giftsReceivedCount ?? table.giftsReceivedCount ?? 0);
 
-    return `<section class="demo-number-board">
-      <div class="demo-number-heading">
-        <h4>${t("Number {number}", { number: numberIndex + 1 })}</h4>
-        <span>${t("Filled {count}/10", { count: queue.length })}</span>
+  const positionsHtml = Array.from({ length: boardPositionCount }, (_, positionIndex) => {
+    const slot = activeCenter.positions?.[positionIndex] ?? {
+      placeNumber: positionIndex + 1,
+      username: "",
+      isCurrentUser: false,
+      status: "available"
+    };
+    const participant = slot.username || "";
+    const isCurrentUser = slot.isCurrentUser === true;
+    const statusMeta = getPositionStatusMeta(participant ? slot.status : "available");
+
+    return `<li class="demo-board-place ${statusMeta.cssClass} ${isCurrentUser ? "current-member-position" : ""}">
+      <div class="demo-place-heading">
+        <strong>${t("Place #{number}", { number: positionIndex + 1 })}${isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
+        <span>${formatNumber(entryPoints)}</span>
       </div>
-      <ol class="demo-board-places">${positions}</ol>
-    </section>`;
+      <div class="demo-place-status">
+        <span class="position-status-tag ${statusMeta.cssClass}">${statusMeta.label}</span>
+        <strong>${participant ? `<span data-i18n-ignore>@${participant}</span>` : ""}</strong>
+      </div>
+    </li>`;
   }).join("");
+
+  const tenPositionsSection = `<section class="ten-positions-board" aria-label="${t("10 Gift Positions")}">
+    <div class="demo-number-heading">
+      <h4>CENTER ${activeCenter.centerNumber} · ${t("10 Gift Positions")}</h4>
+      <span>${t("{count}/10 positions filled", { count: activeCenter.entriesThisCycle })}</span>
+    </div>
+    <ol class="demo-board-places ten-positions-grid">${positionsHtml}</ol>
+  </section>`;
+
   const joinSection = `<section class="demo-join-board">
-      <h4>${t("Join this board")}</h4>
-      <p>${t("A valid BEP-20 USDT address and a proof are required before your request can be reviewed. Enter the address and select a file below.")}</p>
-      ${renderMemberEntryProgress(table)}
-      ${renderPlanAttachment(index)}
-    </section>`;
+    <h4>${t("Join this board")}</h4>
+    <p>${t("A valid BEP-20 USDT address and a proof are required before your request can be reviewed. Enter the address and select a file below.")}</p>
+    ${renderMemberEntryProgress(table)}
+    ${renderPlanAttachment(index)}
+  </section>`;
 
   grid.innerHTML = `<article class="level-card active-level demo-board-card">
     <div class="demo-board-heading">
       <div>
         <span class="level-label">✧&nbsp; ${level.name}</span>
-        <h3>${t("3 numbers, 10 people each")}</h3>
+        <h3>CENTER ${activeCenter.centerNumber} · ${t("10 positions")} &amp; FIFO</h3>
       </div>
       <button class="button demo-back-button" type="button" data-back-demo-tables>←&nbsp; ${t("Back to tables")}</button>
     </div>
-    ${joinSection}
+    ${renderParallelCentersOverview(table)}
     <section class="demo-beneficiary" aria-label="${t("BENEFICIARY AT THE CENTER")}">
-      <span>${t("BENEFICIARY AT THE CENTER")}</span>
-      <strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong>
-      <p>${t("Total for this table")}: ${formatNumber(level.received)}</p>
+      <span>${t("BENEFICIARY AT THE CENTER")} · CENTER ${activeCenter.centerNumber}</span>
+      <strong data-i18n-ignore>${centerBeneficiary}</strong>
+      <small class="beneficiary-unique-id" data-i18n-ignore>${t("Unique ID")}: ${centerBeneficiaryId}</small>
+      <p>${t("Gifts received")}: <strong>${giftsReceivedCount}</strong> · ${t("Received this cycle")}: ${formatNumber(activeCenter.centerPoints)} · ${t("Total for this table")}: ${formatNumber(level.received)}</p>
     </section>
     <div class="demo-board-summary" role="status">
-      <span>${t("Joint entries this cycle {count}/10", { count: table.entriesThisCycle })}</span>
-      <span>${t("Received this cycle")}: ${formatNumber(table.centerPoints)}</span>
-      <span>${t("Completed cycles")}: ${table.completedCycles}</span>
+      <span>${t("{count}/10 positions filled", { count: activeCenter.entriesThisCycle })}</span>
+      <span>${t("Gifts received")}: ${giftsReceivedCount}</span>
+      <span>${t("Received this cycle")}: ${formatNumber(activeCenter.centerPoints)}</span>
+      <span>${t("Completed cycles")}: ${activeCenter.completedCycles}</span>
     </div>
-    <p class="demo-board-note">${t("The first 4 joint entries credit the center once each.")}</p>
-    <p class="demo-board-note">${t("Your next board unlocks after this entry is approved.")}</p>
-    <p class="demo-board-note">${t("When all three numbers reach 10 people, all three queues reset together and the center rotates.")}</p>
-    <div class="demo-board-numbers">${numberBoards}</div>
+    ${tenPositionsSection}
+    ${renderFifoQueueSection(activeCenter)}
+    ${joinSection}
     <details class="demo-history">
       <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
       ${renderBoardHistory(table)}
     </details>
   </article>`;
-  grid.querySelector("[data-plan-proof-file]")?.addEventListener("cancel", restorePlanFilePickerScroll);
-}
-
-function clearSelectedPlanProof(proofCard, fileInput) {
-  const previewImage = proofCard.querySelector("[data-plan-proof-image]");
-  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
-  proofCard.querySelector("[data-plan-proof-preview]").hidden = true;
-  previewImage.hidden = true;
-  delete previewImage.dataset.objectUrl;
-  fileInput.value = "";
-  proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-}
-
-function restorePlanFilePickerScroll() {
-  if (!planFilePickerScrollPosition) return;
-  const { left, top } = planFilePickerScrollPosition;
-  planFilePickerScrollPosition = null;
-  requestAnimationFrame(() => {
-    window.scrollTo({ left, top, behavior: "auto" });
-    document.documentElement.classList.remove("plan-file-picker-open");
-  });
 }
 
 grid.addEventListener("click", async event => {
-  if (event.target.closest("[data-plan-proof-selector]")) {
-    planFilePickerScrollPosition = { left: window.scrollX, top: window.scrollY };
-    document.documentElement.classList.add("plan-file-picker-open");
+  const selectCenterButton = event.target.closest("[data-select-center]");
+  if (selectCenterButton && boardState.activeBoardIndex !== null) {
+    const centerIdx = Number(selectCenterButton.dataset.selectCenter);
+    const activeTable = boardState.tables[boardState.activeBoardIndex];
+    if (activeTable && Number.isInteger(centerIdx) && centerIdx >= 0 && centerIdx < parallelCenterCount) {
+      activeTable.activeCenterIndex = centerIdx;
+      renderBoard(boardState.activeBoardIndex);
+      grid.querySelector(`[data-select-center="${centerIdx}"]`)?.focus();
+    }
     return;
   }
   const copyPlanAddressButton = event.target.closest("[data-copy-plan-address]");
@@ -523,6 +734,7 @@ grid.addEventListener("click", async event => {
   if (openButton) {
     const index = Number(openButton.dataset.openDemoBoard);
     boardState.activeBoardIndex = index;
+    boardState.tables[index].activeCenterIndex = 0;
     recordPlanActivity(index, "plan_selected").catch(error => {
       console.error("Could not record selected plan.", error);
       showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
@@ -555,9 +767,8 @@ grid.addEventListener("change", event => {
   if (selectedFile && (!mimeType || selectedFile.size > 8 * 1024 * 1024)) {
     fileInput.value = "";
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-    proofCard.querySelector("[data-send-plan-attachment]").disabled = true;
+    updatePlanProofButton(proofCard);
     status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
-    restorePlanFilePickerScroll();
     return;
   }
   proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
@@ -571,7 +782,6 @@ grid.addEventListener("change", event => {
     previewLink.hidden = false;
   }
   status.textContent = "";
-  restorePlanFilePickerScroll();
 });
 
 grid.addEventListener("input", event => {
@@ -579,10 +789,10 @@ grid.addEventListener("input", event => {
   if (!addressInput) return;
   const proofCard = addressInput.closest(".plan-proof-card");
   proofCard.querySelector("[data-plan-proof-status]").textContent = "";
+  updatePlanProofButton(proofCard);
 });
 
 document.addEventListener("trustgift-language-change", renderTables);
-renderTables();
 
 const body = document.body;
 const dashboardView = document.querySelector("#dashboard-view");
@@ -622,6 +832,7 @@ if (referralFromUrl) {
 let supabaseClient = null;
 let schemaReady = false;
 let currentUser = null;
+let boardsLoadedForUserId = null;
 let authReady = false;
 let currentProfile = null;
 let toastTimer;
@@ -634,6 +845,7 @@ let supportThreadsCache = [];
 let supportProfilesCache = new Map();
 let supportInboxChannel = null;
 let supportInboxTimer = null;
+renderTables();
 
 function isSupportAgent() {
   return currentUser?.app_metadata?.support_agent === true;
@@ -752,14 +964,15 @@ function authErrorMessage(error) {
 function setSignedOutView() {
   currentUser = null;
   currentProfile = null;
+  resetLocalBoardsState();
+  renderDashboardSummary();
   body.classList.remove("authenticated");
   document.querySelector("#welcome-heading").textContent = "Welcome to TrustGift";
   document.querySelector("#profile-full-name").textContent = "Guest";
   document.querySelector("#profile-username").textContent = "Not signed in";
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
   document.querySelector("#referrals-link").textContent = "Sign in to view your invite link";
-  document.querySelector("#dashboard-directs").textContent = "0";
-  document.querySelector("#dashboard-balance").textContent = t("Unavailable");
+  document.querySelector("#dashboard-directs").textContent = "—";
   document.querySelector("#gifts-referral-count").textContent = "0";
   document.querySelector("#referrals-total").textContent = "0";
   document.querySelector("#referrals-active").textContent = "0";
@@ -809,7 +1022,6 @@ async function loadProfile(user) {
   if (referralsError) throw referralsError;
   if (contactsError) throw contactsError;
   if (methodsError) throw methodsError;
-  if (currentUser?.id !== user.id) return;
 
   currentProfile = profile;
   const totalReferrals = referralStats?.[0]?.total_referrals ?? 0;
@@ -855,23 +1067,19 @@ async function applySession(session) {
     return;
   }
 
-  const sessionUserChanged = currentUser?.id !== session.user.id;
-  if (sessionUserChanged) setSignedOutView();
-  currentUser = session.user;
-  if (sessionUserChanged) {
-    renderTables();
+  if (currentUser?.id !== session.user.id) {
+    resetLocalBoardsState();
   }
+  currentUser = session.user;
   body.classList.add("authenticated");
+  renderDashboardSummary();
   renderRoute();
   try {
     await loadProfile(session.user);
-    if (currentUser?.id !== session.user.id) return;
     await loadBoardsState();
-    if (currentUser?.id !== session.user.id) return;
     await loadActiveRouteData();
     await redeemSupportInvitation();
   } catch (error) {
-    if (currentUser?.id !== session.user.id) return;
     console.error("Could not load the signed-in profile.", error);
     showToast(t("Could not load your profile: {error}", { error: authErrorMessage(error) }));
   }
@@ -1709,7 +1917,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   [
     [t("Email"), request.email || t("Unavailable")],
     [t("Board"), levels.find(level => level.key === request.plan_key)?.name ?? request.plan_key],
-    [t("USDT address (BEP-20)"), request.usdt_address || t("Not provided")],
+    [t("USDT receiving address"), request.usdt_address || t("Unavailable")],
     [
       t("Requested"),
       new Date(request.requested_at).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
@@ -1725,12 +1933,6 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
     details.append(detail);
   });
   info.append(details);
-  if (!request.usdt_address) {
-    const missingAddress = document.createElement("p");
-    missingAddress.className = "admin-entry-proof-note";
-    missingAddress.textContent = t("This request has no USDT address. Ask the member to submit it before accepting.");
-    info.append(missingAddress);
-  }
 
   const proof = document.createElement("div");
   proof.className = "admin-entry-proof";
@@ -1772,7 +1974,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   }
 
   const actions = createAdminEntryReviewActions(request.activity_id, {
-    acceptDisabled: !proofUrl || !request.usdt_address
+    acceptDisabled: !proofUrl
   });
   card.append(info, proof, actions);
   return card;
@@ -1860,11 +2062,11 @@ async function loadAdminPlanActivity() {
   const refresh = document.querySelector("#refresh-plan-activity");
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
-  await loadAdminEntryRequests();
+  loadAdminEntryRequests();
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
-      .select("id, user_id, plan_key, event_type, entry_status, usdt_address, confirmed_at, rejected_at, attachment_path, attachment_name, created_at")
+      .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, rejected_at, attachment_path, attachment_name, created_at")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw error;
@@ -1917,18 +2119,12 @@ async function loadAdminPlanActivity() {
     }
 
     const fileUrls = new Map();
-    let failedFileLinks = 0;
     await Promise.all([...groups.values()].flatMap(group => group.files.map(async file => {
-      try {
-        const { data, error: signedUrlError } = await supabaseClient.storage
-          .from("support-attachments")
-          .createSignedUrl(file.attachment_path, 600);
-        if (signedUrlError) throw signedUrlError;
-        fileUrls.set(file.id, data.signedUrl);
-      } catch (error) {
-        failedFileLinks += 1;
-        console.error("Could not create a signed URL for a plan activity proof.", error);
-      }
+      const { data, error: signedUrlError } = await supabaseClient.storage
+        .from("support-attachments")
+        .createSignedUrl(file.attachment_path, 600);
+      if (signedUrlError) throw signedUrlError;
+      fileUrls.set(file.id, data.signedUrl);
     })));
 
     document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
@@ -2023,31 +2219,19 @@ async function loadAdminPlanActivity() {
         group.files.forEach(file => {
           const fileRow = document.createElement("div");
           fileRow.className = "admin-plan-file-row";
-          const fileUrl = fileUrls.get(file.id);
-          if (fileUrl) {
-            const fileLink = document.createElement("a");
-            fileLink.className = "admin-plan-file";
-            fileLink.href = fileUrl;
-            fileLink.target = "_blank";
-            fileLink.rel = "noopener noreferrer";
-            fileLink.textContent = file.attachment_name || t("Open attachment");
-            fileRow.append(fileLink);
-          } else {
-            const fileUnavailable = document.createElement("span");
-            fileUnavailable.className = "admin-plan-file";
-            fileUnavailable.textContent = t("Proof link unavailable. Refresh to try again.");
-            fileRow.append(fileUnavailable);
-          }
+          const fileLink = document.createElement("a");
+          fileLink.className = "admin-plan-file";
+          fileLink.href = fileUrls.get(file.id);
+          fileLink.target = "_blank";
+          fileLink.rel = "noopener noreferrer";
+          fileLink.textContent = file.attachment_name || t("Open attachment");
           const timestamp = document.createElement("small");
           timestamp.textContent = new Date(file.created_at).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
-          fileRow.append(timestamp);
+          fileRow.append(fileLink, timestamp);
           if (pendingEntry && file === group.files[0]) {
-            fileRow.append(createAdminEntryReviewActions(pendingEntry.id, {
-              compact: true,
-              acceptDisabled: !fileUrl || !pendingEntry.usdt_address
-            }));
+            fileRow.append(createAdminEntryReviewActions(pendingEntry.id, { compact: true }));
           }
           filesCell.append(fileRow);
         });
@@ -2060,12 +2244,7 @@ async function loadAdminPlanActivity() {
       row.append(memberCell, planCell, selectedCell, entriesCell, filesCell, latestCell);
       rows.append(row);
     });
-    status.textContent = failedFileLinks
-      ? t("Showing {count} member-board records; {failed} proof links could not be opened.", {
-        count: groups.size,
-        failed: failedFileLinks
-      })
-      : t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
+    status.textContent = t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
   } catch (error) {
     console.error("Could not load plan activity for the administrator.", error);
     status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });

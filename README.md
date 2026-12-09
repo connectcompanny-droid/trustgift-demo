@@ -1,8 +1,10 @@
 # TrustGift demo
 
 Static, mobile-first frontend hosted with GitHub Pages and backed by Supabase
-Auth, Postgres, and private Storage. This is still a demo: no gifts are sent,
-no payment is collected, and no payout or level-queue rules are active.
+Auth, Postgres, and private Storage. This is still a demo: administrators
+review and persist plan entries in three independent queues, but no gifts are
+sent, payments are collected, or cash payouts are processed. Center credits are
+demo points only.
 
 ## Connect Supabase
 
@@ -20,6 +22,12 @@ no payment is collected, and no payout or level-queue rules are active.
    - [`supabase/migrations/20261205001000_production_boards_and_entries.sql`](./supabase/migrations/20261205001000_production_boards_and_entries.sql)
    - [`supabase/migrations/20261206100000_require_auth_for_member_content.sql`](./supabase/migrations/20261206100000_require_auth_for_member_content.sql)
    - [`supabase/migrations/20261206235400_admin_entry_review_queue.sql`](./supabase/migrations/20261206235400_admin_entry_review_queue.sql)
+   - [`supabase/migrations/20261207232000_member_dashboard_progress.sql`](./supabase/migrations/20261207232000_member_dashboard_progress.sql)
+   - [`supabase/migrations/20261208160000_member_board_unlocks_and_upload_reliability.sql`](./supabase/migrations/20261208160000_member_board_unlocks_and_upload_reliability.sql)
+   - [`supabase/migrations/20261208210000_atomic_plan_entry_requests.sql`](./supabase/migrations/20261208210000_atomic_plan_entry_requests.sql)
+   - [`supabase/migrations/20261209102000_plan_entry_usdt_addresses.sql`](./supabase/migrations/20261209102000_plan_entry_usdt_addresses.sql)
+   - [`supabase/migrations/20261209103000_personal_dashboard_isolation.sql`](./supabase/migrations/20261209103000_personal_dashboard_isolation.sql)
+   - [`supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql`](./supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -119,6 +127,12 @@ privacy retention details before public commercial use.
   balance is shown as unavailable because payment and payout tracking are not
   implemented. Apply `20261209103000_personal_dashboard_isolation.sql` to
   enable personal totals and restrict direct access to those tables.
+- **Parallel centers:** Each plan stores three independent FIFO centers with
+  ten positions each. Existing board data is backfilled only into CENTER 1;
+  CENTER 2 and CENTER 3 begin without a beneficiary or positions. Approved
+  entries go first to unassigned centers, then to the least-filled center,
+  with center number breaking ties.
+  The first approved request in an empty center establishes its beneficiary.
 - **Referrals:** Referral codes are validated in the database. Counts and
   member lists are available only to the referring signed-in member. A referral
   is active after email confirmation.
