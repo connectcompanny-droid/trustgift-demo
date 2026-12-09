@@ -129,12 +129,17 @@ retention details before public commercial use.
   Only administrators can retrieve this information or accept/reject requests;
   decisions are recorded in the database. Apply the entry-review migration
   before using this panel.
+- **Proof submissions:** A proof upload and its pending review request are
+  recorded together by a database function. The latest proof-only records
+  without a matching request are backfilled to the admin review queue by the
+  latest migration.
 - **Board access and placement:** Bronze is available to signed-in members.
   Approval of a member's entry unlocks only that member's next plan; the
   progression is Bronze → Silver → Gold → Platinum → Palladium. Each approved
   entry is assigned to the selected board's center or next numbered position.
-  Apply `supabase/migrations/20261208160000_member_board_unlocks_and_upload_reliability.sql`
-  before using this progression.
+  An entry appears across the three number queues of its selected plan only.
+  Apply `supabase/migrations/20261208210000_atomic_plan_entry_requests.sql`
+  after `supabase/migrations/20261208160000_member_board_unlocks_and_upload_reliability.sql`.
 - **Languages:** The interface can be switched between English, French,
   Spanish, and Brazilian Portuguese; the selection is saved in the current
   browser. Brand names and example values stay in English. Signed-in screens

@@ -147,33 +147,15 @@ async function loadBoardsState() {
   renderTables();
 }
 
-async function recordPlanActivity(index, eventType, attachment = null) {
+async function recordPlanActivity(index, eventType) {
   if (!currentUser || !schemaReady) return;
   const { error } = await supabaseClient.from("plan_activity_events").insert({
     user_id: currentUser.id,
     plan_key: levels[index].key,
     event_type: eventType,
-    entry_status: eventType === "entry_requested" ? "pending" : null,
-    attachment_path: attachment?.path ?? null,
-    attachment_name: attachment?.name ?? null,
-    attachment_mime: attachment?.mime ?? null
+    entry_status: null
   });
   if (error) throw error;
-}
-
-async function ensurePendingPlanEntry(index) {
-  if (!currentUser || !schemaReady) return false;
-  const { data: pendingEntries, error } = await supabaseClient
-    .from("plan_activity_events")
-    .select("id")
-    .eq("user_id", currentUser.id)
-    .eq("plan_key", levels[index].key)
-    .eq("event_type", "entry_requested")
-    .eq("entry_status", "pending")
-    .limit(1);
-  if (error) throw error;
-  if (!pendingEntries?.length) await recordPlanActivity(index, "entry_requested");
-  return true;
 }
 
 function renderBoardHistory(table) {
@@ -1233,8 +1215,7 @@ async function submitPlanAttachment(index, button) {
   button.disabled = true;
   status.textContent = t("Uploading proof and submitting entry request…");
   let uploadedPath = null;
-  let activityRecorded = false;
-  let entryRequestReady = false;
+  let requestRecorded = false;
   try {
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
     uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${createAttachmentId()}-${safeName}`;
@@ -1243,14 +1224,17 @@ async function submitPlanAttachment(index, button) {
       .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
     if (uploadError) throw uploadError;
 
-    await recordPlanActivity(index, "attachment_submitted", {
-      path: uploadedPath,
-      name: file.name,
-      mime: mimeType
+    const { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
+      p_plan_key: levels[index].key,
+      p_attachment_path: uploadedPath,
+      p_attachment_name: file.name,
+      p_attachment_mime: mimeType
     });
-    activityRecorded = true;
-    entryRequestReady = await ensurePendingPlanEntry(index);
-    if (!entryRequestReady) throw new Error(t("Could not create an entry request."));
+    if (requestError) throw requestError;
+    if (typeof requestId !== "string" || !requestId) {
+      throw new Error(t("Could not create an entry request."));
+    }
+    requestRecorded = true;
     const previewImage = proofCard.querySelector("[data-plan-proof-image]");
     if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
     proofCard.querySelector("[data-plan-proof-preview]").hidden = true;
@@ -1260,12 +1244,12 @@ async function submitPlanAttachment(index, button) {
     proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
     status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
   } catch (error) {
-    if (uploadedPath && !activityRecorded) {
+    if (uploadedPath && !requestRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
       if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
     }
     console.error("Could not upload proof and submit a plan entry request.", error);
-    status.textContent = activityRecorded
+    status.textContent = requestRecorded
       ? t("Proof uploaded but entry request could not be created: {error}", { error: authErrorMessage(error) })
       : t("Could not upload proof: {error}", { error: authErrorMessage(error) });
   } finally {
@@ -1778,7 +1762,7 @@ async function loadAdminPlanActivity() {
   const refresh = document.querySelector("#refresh-plan-activity");
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
-  loadAdminEntryRequests();
+  await loadAdminEntryRequests();
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
