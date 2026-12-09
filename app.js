@@ -444,6 +444,16 @@ function renderBoard(index) {
   grid.querySelector("[data-plan-proof-file]")?.addEventListener("cancel", restorePlanFilePickerScroll);
 }
 
+function clearSelectedPlanProof(proofCard, fileInput) {
+  const previewImage = proofCard.querySelector("[data-plan-proof-image]");
+  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
+  proofCard.querySelector("[data-plan-proof-preview]").hidden = true;
+  previewImage.hidden = true;
+  delete previewImage.dataset.objectUrl;
+  fileInput.value = "";
+  proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
+}
+
 function restorePlanFilePickerScroll() {
   if (!planFilePickerScrollPosition) return;
   const { left, top } = planFilePickerScrollPosition;
@@ -1068,10 +1078,10 @@ const supportStatus = document.querySelector("#support-status");
 const acceptedAttachmentTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"];
 
 function getAttachmentMimeType(file) {
-  if (acceptedAttachmentTypes.includes(file.type)) return file.type;
-  if (file.type) return null;
+  const mimeType = file.type.toLowerCase();
+  if (acceptedAttachmentTypes.includes(mimeType)) return mimeType;
   const extension = file.name.split(".").pop()?.toLowerCase();
-  return ({
+  const extensionMimeType = ({
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
     png: "image/png",
@@ -1079,6 +1089,10 @@ function getAttachmentMimeType(file) {
     webp: "image/webp",
     pdf: "application/pdf"
   })[extension] ?? null;
+  if (!mimeType || ["application/octet-stream", "binary/octet-stream"].includes(mimeType)) {
+    return extensionMimeType;
+  }
+  return null;
 }
 
 function createAttachmentId() {
@@ -1216,6 +1230,7 @@ async function submitPlanAttachment(index, button) {
   status.textContent = t("Uploading proof and submitting entry request…");
   let uploadedPath = null;
   let requestRecorded = false;
+  let requestSubmissionStarted = false;
   try {
     const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
     uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${createAttachmentId()}-${safeName}`;
@@ -1224,6 +1239,7 @@ async function submitPlanAttachment(index, button) {
       .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
     if (uploadError) throw uploadError;
 
+    requestSubmissionStarted = true;
     const { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
       p_plan_key: levels[index].key,
       p_attachment_path: uploadedPath,
@@ -1235,23 +1251,40 @@ async function submitPlanAttachment(index, button) {
       throw new Error(t("Could not create an entry request."));
     }
     requestRecorded = true;
-    const previewImage = proofCard.querySelector("[data-plan-proof-image]");
-    if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
-    proofCard.querySelector("[data-plan-proof-preview]").hidden = true;
-    previewImage.hidden = true;
-    delete previewImage.dataset.objectUrl;
-    fileInput.value = "";
-    proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
+    clearSelectedPlanProof(proofCard, fileInput);
     status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
   } catch (error) {
-    if (uploadedPath && !requestRecorded) {
+    if (uploadedPath && requestSubmissionStarted && !requestRecorded) {
+      try {
+        const { data: proofRecord, error: lookupError } = await supabaseClient
+          .from("plan_activity_events")
+          .select("id")
+          .eq("user_id", currentUser.id)
+          .eq("plan_key", levels[index].key)
+          .eq("event_type", "attachment_submitted")
+          .eq("attachment_path", uploadedPath)
+          .maybeSingle();
+        if (lookupError) throw lookupError;
+        requestRecorded = Boolean(proofRecord);
+      } catch (lookupError) {
+        console.error("Could not verify whether the plan proof request was recorded.", lookupError);
+      }
+    }
+    if (uploadedPath && !requestSubmissionStarted && !requestRecorded) {
       const { error: cleanupError } = await supabaseClient.storage.from("support-attachments").remove([uploadedPath]);
       if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
     }
     console.error("Could not upload proof and submit a plan entry request.", error);
-    status.textContent = requestRecorded
-      ? t("Proof uploaded but entry request could not be created: {error}", { error: authErrorMessage(error) })
-      : t("Could not upload proof: {error}", { error: authErrorMessage(error) });
+    if (requestRecorded) {
+      clearSelectedPlanProof(proofCard, fileInput);
+      status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
+    } else if (requestSubmissionStarted) {
+      status.textContent = t("Could not confirm whether your request was recorded. The proof file was kept; refresh the admin queue before retrying: {error}", {
+        error: authErrorMessage(error)
+      });
+    } else {
+      status.textContent = t("Could not upload proof: {error}", { error: authErrorMessage(error) });
+    }
   } finally {
     button.disabled = !fileInput.files[0];
   }
@@ -1819,12 +1852,18 @@ async function loadAdminPlanActivity() {
     }
 
     const fileUrls = new Map();
+    let failedFileLinks = 0;
     await Promise.all([...groups.values()].flatMap(group => group.files.map(async file => {
-      const { data, error: signedUrlError } = await supabaseClient.storage
-        .from("support-attachments")
-        .createSignedUrl(file.attachment_path, 600);
-      if (signedUrlError) throw signedUrlError;
-      fileUrls.set(file.id, data.signedUrl);
+      try {
+        const { data, error: signedUrlError } = await supabaseClient.storage
+          .from("support-attachments")
+          .createSignedUrl(file.attachment_path, 600);
+        if (signedUrlError) throw signedUrlError;
+        fileUrls.set(file.id, data.signedUrl);
+      } catch (error) {
+        failedFileLinks += 1;
+        console.error("Could not create a signed URL for a plan activity proof.", error);
+      }
     })));
 
     document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
@@ -1919,19 +1958,31 @@ async function loadAdminPlanActivity() {
         group.files.forEach(file => {
           const fileRow = document.createElement("div");
           fileRow.className = "admin-plan-file-row";
-          const fileLink = document.createElement("a");
-          fileLink.className = "admin-plan-file";
-          fileLink.href = fileUrls.get(file.id);
-          fileLink.target = "_blank";
-          fileLink.rel = "noopener noreferrer";
-          fileLink.textContent = file.attachment_name || t("Open attachment");
+          const fileUrl = fileUrls.get(file.id);
+          if (fileUrl) {
+            const fileLink = document.createElement("a");
+            fileLink.className = "admin-plan-file";
+            fileLink.href = fileUrl;
+            fileLink.target = "_blank";
+            fileLink.rel = "noopener noreferrer";
+            fileLink.textContent = file.attachment_name || t("Open attachment");
+            fileRow.append(fileLink);
+          } else {
+            const fileUnavailable = document.createElement("span");
+            fileUnavailable.className = "admin-plan-file";
+            fileUnavailable.textContent = t("Proof link unavailable. Refresh to try again.");
+            fileRow.append(fileUnavailable);
+          }
           const timestamp = document.createElement("small");
           timestamp.textContent = new Date(file.created_at).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
           );
-          fileRow.append(fileLink, timestamp);
+          fileRow.append(timestamp);
           if (pendingEntry && file === group.files[0]) {
-            fileRow.append(createAdminEntryReviewActions(pendingEntry.id, { compact: true }));
+            fileRow.append(createAdminEntryReviewActions(pendingEntry.id, {
+              compact: true,
+              acceptDisabled: !fileUrl
+            }));
           }
           filesCell.append(fileRow);
         });
@@ -1944,7 +1995,12 @@ async function loadAdminPlanActivity() {
       row.append(memberCell, planCell, selectedCell, entriesCell, filesCell, latestCell);
       rows.append(row);
     });
-    status.textContent = t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
+    status.textContent = failedFileLinks
+      ? t("Showing {count} member-board records; {failed} proof links could not be opened.", {
+        count: groups.size,
+        failed: failedFileLinks
+      })
+      : t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
   } catch (error) {
     console.error("Could not load plan activity for the administrator.", error);
     status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });

@@ -132,7 +132,8 @@ retention details before public commercial use.
 - **Proof submissions:** A proof upload and its pending review request are
   recorded together by a database function. The latest proof-only records
   without a matching request are backfilled to the admin review queue by the
-  latest migration.
+  latest migration. Ambiguous RPC failures preserve the uploaded file, and a
+  missing proof link no longer prevents other admin activity from loading.
 - **Board access and placement:** Bronze is available to signed-in members.
   Approval of a member's entry unlocks only that member's next plan; the
   progression is Bronze → Silver → Gold → Platinum → Palladium. Each approved
