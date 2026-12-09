@@ -486,6 +486,13 @@ h1, h2, p { margin-top: 0; }
 .admin-entry-request-info { display: grid; align-content: start; gap: 12px; min-width: 0; }
 .admin-entry-request-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .admin-entry-request-heading h4 { margin: 0 0 4px; color: #eef0f3; font-size: 15px; overflow-wrap: anywhere; }
+.admin-entry-request-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.admin-entry-request-name-row h4 { min-width: 0; margin: 0; }
+.admin-whatsapp-contact { display: inline-grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; padding: 3px; border: 1px solid #276b43; border-radius: 50%; background: #102318; cursor: pointer; }
+.admin-whatsapp-contact svg { display: block; width: 23px; height: 23px; }
+.admin-whatsapp-contact[href]:hover { border-color: #25d366; background: #173a25; transform: translateY(-1px); }
+.admin-whatsapp-contact:focus-visible { outline: 2px solid #7be8a1; outline-offset: 2px; }
+.admin-whatsapp-contact:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.7); }
 .admin-entry-request-heading small, .admin-entry-request-detail span { color: #8792a4; font-size: 10px; }
 .admin-entry-request-status { flex: 0 0 auto; padding: 5px 8px; border-radius: 12px; color: #f0c66f; background: #2a2111; font-size: 9px; font-weight: 800; }
 .admin-entry-request-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }

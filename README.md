@@ -29,6 +29,7 @@ demo points only.
    - [`supabase/migrations/20261209103000_personal_dashboard_isolation.sql`](./supabase/migrations/20261209103000_personal_dashboard_isolation.sql)
    - [`supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql`](./supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql)
    - [`supabase/migrations/20261209113000_admin_plan_request_rpc_and_proof_resilience.sql`](./supabase/migrations/20261209113000_admin_plan_request_rpc_and_proof_resilience.sql)
+   - [`supabase/migrations/20261209114100_admin_entry_whatsapp_contact.sql`](./supabase/migrations/20261209114100_admin_entry_whatsapp_contact.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of

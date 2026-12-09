@@ -1884,6 +1884,56 @@ async function loadAdminSupportSummary() {
   }
 }
 
+function createWhatsAppContactControl(request, displayName) {
+  const hasContactFields = Object.prototype.hasOwnProperty.call(request, "whatsapp_country_code")
+    && Object.prototype.hasOwnProperty.call(request, "whatsapp_number");
+  const hasCountryCode = /^\+[1-9]\d{0,2}$/.test(request.whatsapp_country_code ?? "");
+  const number = `${request.whatsapp_country_code ?? ""}${request.whatsapp_number ?? ""}`;
+  const digits = number.replace(/\D/g, "");
+  const isValidNumber = hasCountryCode && digits.length >= 7 && digits.length <= 15;
+  const control = document.createElement(isValidNumber ? "a" : "button");
+  control.className = "admin-whatsapp-contact";
+  if (isValidNumber) {
+    control.href = `https://wa.me/${digits}`;
+    control.target = "_blank";
+    control.rel = "noopener noreferrer";
+    const label = t("Contact {name} on WhatsApp", { name: displayName });
+    control.setAttribute("aria-label", label);
+    control.title = label;
+  } else {
+    control.type = "button";
+    control.disabled = true;
+    const label = !hasContactFields
+      ? t("WhatsApp contact is unavailable until the latest database migration is applied.")
+      : number.trim()
+        ? t("WhatsApp number is not valid.")
+        : t("This customer did not provide a WhatsApp number.");
+    control.setAttribute("aria-label", label);
+    control.title = label;
+  }
+
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 32 32");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const background = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  background.setAttribute("cx", "16");
+  background.setAttribute("cy", "16");
+  background.setAttribute("r", "15");
+  background.setAttribute("fill", "#25D366");
+  const bubble = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  bubble.setAttribute("d", "M16 5.2a10.7 10.7 0 0 0-9.2 16.2L5.5 26l4.8-1.3A10.7 10.7 0 1 0 16 5.2Z");
+  bubble.setAttribute("fill", "none");
+  bubble.setAttribute("stroke", "#fff");
+  bubble.setAttribute("stroke-width", "1.7");
+  const handset = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  handset.setAttribute("d", "M11.2 10.4c.4-.8.8-.8 1.2-.8h.8c.3 0 .6.1.8.6l1.1 2.5c.1.3.1.6-.1.9l-.8 1c-.2.2-.2.5 0 .8.7 1.2 1.8 2.3 3.1 3 .3.2.6.1.8-.1l1-1.2c.2-.3.6-.4.9-.2l2.4 1.1c.4.2.6.4.6.8 0 .4-.2 1.7-1 2.4-.8.8-1.8 1.1-3 .9-1.2-.2-3.1-1-5.3-2.9-2.7-2.3-4.3-5.2-4.5-6.1-.2-.9-.1-1.7.4-2.7.4-.7.9-1 1.6-1Z");
+  handset.setAttribute("fill", "#fff");
+  icon.append(background, bubble, handset);
+  control.append(icon);
+  return control;
+}
+
 function createAdminEntryRequestCard(request, proofUrl, proofError) {
   const card = document.createElement("article");
   card.className = "admin-entry-request-card";
@@ -1900,7 +1950,10 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   identity.className = "admin-entry-request-identity";
   const name = document.createElement("h4");
   name.textContent = displayName;
-  identity.append(name);
+  const nameRow = document.createElement("div");
+  nameRow.className = "admin-entry-request-name-row";
+  nameRow.append(name, createWhatsAppContactControl(request, displayName));
+  identity.append(nameRow);
   if (request.username) {
     const username = document.createElement("small");
     username.className = "admin-entry-request-username";
