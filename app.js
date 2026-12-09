@@ -24,6 +24,8 @@ const boardState = {
     numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
+    myContribution: 0,
+    myCredits: 0,
     myEntryRequest: null,
     myPosition: null,
     history: []
@@ -75,6 +77,8 @@ function resetLocalBoardsState() {
     numberQueues: Array.from({ length: boardNumberCount }, () => []),
     completedCycles: 0,
     centerPoints: 0,
+    myContribution: 0,
+    myCredits: 0,
     myEntryRequest: null,
     myPosition: null,
     history: []
@@ -88,10 +92,17 @@ async function loadBoardsState() {
     return;
   }
 
+  const userId = currentUser.id;
   const { data, error } = await supabaseClient.rpc("get_boards_state");
   if (error) throw error;
+  if (currentUser?.id !== userId) return;
+  if (!Array.isArray(data)
+      || data.length !== levels.length
+      || data.some(board => typeof board.my_contribution !== "number" || typeof board.my_credits !== "number")) {
+    throw new Error(t("Personal dashboard data is unavailable. Apply the latest database migrations and refresh."));
+  }
 
-  const boardsByKey = new Map((Array.isArray(data) ? data : []).map(item => [item.plan_key, item]));
+  const boardsByKey = new Map(data.map(item => [item.plan_key, item]));
   let highestUnlockedIndex = 0;
 
   boardState.tables = levels.map((level, index) => {
@@ -131,6 +142,8 @@ async function loadBoardsState() {
       numberQueues,
       completedCycles: Number(remote?.completed_cycles ?? 0),
       centerPoints: Number(remote?.center_points ?? 0),
+      myContribution: Number(remote?.my_contribution ?? 0),
+      myCredits: Number(remote?.my_credits ?? 0),
       myEntryRequest: remote?.my_entry_request ?? null,
       myPosition: remote?.my_position
         ? {
@@ -226,11 +239,16 @@ function getMemberEntrySummary(table) {
 
 function renderDashboardSummary() {
   const activeBoardCount = boardState.tables.filter(table => table.isUnlocked).length;
-  const entries = boardState.tables.flatMap(table =>
-    table.history.filter(event => event.type === "entry")
-  );
-  const totalContribution = entries.reduce((total, event) => total + event.sentPoints, 0);
-  const totalCredits = entries.reduce((total, event) => total + event.receivedPoints, 0);
+  const personalDashboardReady = Boolean(currentUser && schemaReady);
+  const localEntries = personalDashboardReady
+    ? []
+    : boardState.tables.flatMap(table => table.history.filter(event => event.type === "entry"));
+  const totalContribution = personalDashboardReady
+    ? boardState.tables.reduce((total, table) => total + table.myContribution, 0)
+    : localEntries.reduce((total, event) => total + event.sentPoints, 0);
+  const totalCredits = personalDashboardReady
+    ? boardState.tables.reduce((total, table) => total + table.myCredits, 0)
+    : localEntries.reduce((total, event) => total + event.receivedPoints, 0);
 
   document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
   document.querySelector("#dashboard-active-boards-note").textContent = t("{count} locked", {
@@ -790,6 +808,7 @@ async function loadProfile(user) {
   if (referralsError) throw referralsError;
   if (contactsError) throw contactsError;
   if (methodsError) throw methodsError;
+  if (currentUser?.id !== user.id) return;
 
   currentProfile = profile;
   const totalReferrals = referralStats?.[0]?.total_referrals ?? 0;
@@ -835,15 +854,23 @@ async function applySession(session) {
     return;
   }
 
+  const sessionUserChanged = currentUser?.id !== session.user.id;
+  if (sessionUserChanged) setSignedOutView();
   currentUser = session.user;
+  if (sessionUserChanged) {
+    renderTables();
+  }
   body.classList.add("authenticated");
   renderRoute();
   try {
     await loadProfile(session.user);
+    if (currentUser?.id !== session.user.id) return;
     await loadBoardsState();
+    if (currentUser?.id !== session.user.id) return;
     await loadActiveRouteData();
     await redeemSupportInvitation();
   } catch (error) {
+    if (currentUser?.id !== session.user.id) return;
     console.error("Could not load the signed-in profile.", error);
     showToast(t("Could not load your profile: {error}", { error: authErrorMessage(error) }));
   }

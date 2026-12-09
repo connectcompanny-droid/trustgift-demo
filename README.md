@@ -112,6 +112,12 @@ privacy retention details before public commercial use.
   confirmation. Profiles, contact details, accepted legal-text versions, and
   payment-method preferences are stored in the database with row-level
   security. A user can only manage their own private profile and contacts.
+- **Personal dashboard:** Contribution totals are calculated from the signed-in
+  member's approved plan requests, and credits from entries to that member's
+  board center. Shared queue/history data is returned by the authenticated
+  `get_boards_state()` RPC; clients cannot read the underlying board tables
+  directly. Apply `20261209103000_personal_dashboard_isolation.sql` to enable
+  personal totals and restrict direct access to those tables.
 - **Referrals:** Referral codes are validated in the database. Counts and
   member lists are available only to the referring signed-in member. A referral
   is active after email confirmation.
