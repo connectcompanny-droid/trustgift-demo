@@ -255,7 +255,7 @@ function renderDashboardSummary() {
     count: levels.length - activeBoardCount
   });
   document.querySelector("#dashboard-contributions").textContent = formatNumber(totalContribution);
-  document.querySelector("#dashboard-balance").textContent = formatNumber(0);
+  document.querySelector("#dashboard-balance").textContent = t("Unavailable");
   document.querySelector("#dashboard-credits").textContent = formatNumber(totalCredits);
 
   const nextBoardIndex = boardState.unlockedThrough + 1;
@@ -759,6 +759,7 @@ function setSignedOutView() {
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
   document.querySelector("#referrals-link").textContent = "Sign in to view your invite link";
   document.querySelector("#dashboard-directs").textContent = "0";
+  document.querySelector("#dashboard-balance").textContent = t("Unavailable");
   document.querySelector("#gifts-referral-count").textContent = "0";
   document.querySelector("#referrals-total").textContent = "0";
   document.querySelector("#referrals-active").textContent = "0";
