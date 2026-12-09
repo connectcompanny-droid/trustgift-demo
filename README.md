@@ -96,10 +96,10 @@ administrator access; only the Supabase project owner can provision or change
 the administrator claim. Apply all migrations before deploying/using the
 function.
 
-The registration form links to the demo Terms of Use and Privacy Policy
-(`2026-11-v1`). These texts describe the current demo, not a production legal
-agreement. Have them reviewed and replace the operator/contact and privacy
-retention details before public commercial use.
+The registration form links to the demo Terms of Use (`2026-12-v1`) and Privacy
+Policy (`2026-12-v2`). These texts describe the current demo, not a production
+legal agreement. Have them reviewed and replace the operator/contact and
+privacy retention details before public commercial use.
 
 ## Connected workflows
 
@@ -125,10 +125,12 @@ retention details before public commercial use.
   before the Edge Function grants `app_metadata.support_agent`. Never grant
   this claim through user-editable metadata or frontend code.
 - **Entry review:** The administrator panel shows pending requests as cards
-  with the member's name, e-mail, board, request time, and private proof link.
-  Only administrators can retrieve this information or accept/reject requests;
-  decisions are recorded in the database. Apply the entry-review migration
-  before using this panel.
+  with the member's name, e-mail, board, BEP-20 USDT receiving address, request
+  time, and private proof link. Each plan request requires a valid BNB Smart
+  Chain address. Only administrators can retrieve this information or
+  accept/reject requests; decisions are recorded in the database. Apply the
+  `20261209102000_plan_entry_usdt_addresses.sql` migration before using this
+  panel.
 - **Proof submissions:** A proof upload and its pending review request are
   recorded together by a database function. The latest proof-only records
   without a matching request are backfilled to the admin review queue by the
@@ -150,11 +152,13 @@ retention details before public commercial use.
   by e-mail. The registration links open the demo Terms of Use and Privacy
   Policy; these are not production legal documents and require operator and
   jurisdiction-specific review before launch.
-- **Payment preparation:** The app stores only selected method types and
-  currencies—not Pix keys, wallet addresses, bank details, or provider
-  credentials. Pix is available only when the profile country is Brazil.
-  Payment intents and provider events are reserved for a future server-side
-  integration; client-side transactions and payouts are not implemented.
+- **Payment preparation:** Profile payment preferences store only selected
+  method types and currencies—not Pix keys, wallet addresses, bank details, or
+  provider credentials. A member's BEP-20 USDT receiving address is stored
+  separately with the plan request for administrator review. Pix is available
+  only when the profile country is Brazil. Payment intents and provider events
+  are reserved for a future server-side integration; client-side transactions
+  and payouts are not implemented.
 
 The amounts and queue details on the levels page are illustrative only. Do
 not use this demo to collect real payments or promise returns.

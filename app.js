@@ -359,6 +359,11 @@ function renderPlanAttachment(index) {
       <strong>${t("Add a proof for this entry")}</strong>
       <p>${t("Choose a photo or PDF up to 8 MB. It will be uploaded privately and sent with your entry request for review.")}</p>
     </div>
+    <label class="plan-usdt-address" for="plan-usdt-address-${index}">
+      <span>${t("Your USDT receiving address (BEP-20)")}</span>
+      <input id="plan-usdt-address-${index}" data-plan-usdt-address type="text" minlength="42" maxlength="42" pattern="0x[A-Fa-f0-9]{40}" autocomplete="off" spellcheck="false" required aria-describedby="plan-usdt-address-hint-${index}">
+    </label>
+    <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint">${t("Enter the wallet address where you receive USDT on BNB Smart Chain (BEP-20). It must start with 0x and contain 40 hexadecimal characters.")}</small>
     <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-file-${index}">${t("Add a file")}
       <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf">
     </label>
@@ -369,6 +374,16 @@ function renderPlanAttachment(index) {
     <button class="button level-action" type="button" data-send-plan-attachment="${index}" disabled>${t("Send proof and request entry")}</button>
     <p class="plan-proof-status" data-plan-proof-status role="status"></p>
   </div>`;
+}
+
+function isValidBep20Address(value) {
+  return /^0x[a-fA-F0-9]{40}$/.test(value);
+}
+
+function updatePlanProofButton(proofCard) {
+  const fileInput = proofCard.querySelector("[data-plan-proof-file]");
+  const sendButton = proofCard.querySelector("[data-send-plan-attachment]");
+  sendButton.disabled = !fileInput.files[0];
 }
 
 function renderBoard(index) {
@@ -408,7 +423,7 @@ function renderBoard(index) {
   }).join("");
   const joinSection = `<section class="demo-join-board">
       <h4>${t("Join this board")}</h4>
-      <p>${t("A proof is required before your request can be reviewed. Select a file and send it below.")}</p>
+      <p>${t("A valid BEP-20 USDT address and a proof are required before your request can be reviewed. Enter the address and select a file below.")}</p>
       ${renderMemberEntryProgress(table)}
       ${renderPlanAttachment(index)}
     </section>`;
@@ -528,7 +543,7 @@ grid.addEventListener("change", event => {
     return;
   }
   proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
-  proofCard.querySelector("[data-send-plan-attachment]").disabled = !selectedFile;
+  updatePlanProofButton(proofCard);
   if (selectedFile && mimeType.startsWith("image/")) {
     const objectUrl = URL.createObjectURL(selectedFile);
     previewImage.src = objectUrl;
@@ -539,6 +554,13 @@ grid.addEventListener("change", event => {
   }
   status.textContent = "";
   restorePlanFilePickerScroll();
+});
+
+grid.addEventListener("input", event => {
+  const addressInput = event.target.closest("[data-plan-usdt-address]");
+  if (!addressInput) return;
+  const proofCard = addressInput.closest(".plan-proof-card");
+  proofCard.querySelector("[data-plan-proof-status]").textContent = "";
 });
 
 document.addEventListener("trustgift-language-change", renderTables);
@@ -1208,9 +1230,16 @@ async function ensureSupportThread() {
 async function submitPlanAttachment(index, button) {
   const proofCard = button.closest(".plan-proof-card");
   const fileInput = proofCard?.querySelector("[data-plan-proof-file]");
+  const addressInput = proofCard?.querySelector("[data-plan-usdt-address]");
   const status = proofCard?.querySelector("[data-plan-proof-status]");
   const file = fileInput?.files[0];
   if (!file || !levels[index]) return;
+  const usdtAddress = addressInput?.value.trim() ?? "";
+  if (!isValidBep20Address(usdtAddress)) {
+    status.textContent = t("Enter a valid BEP-20 USDT address (0x followed by 40 hexadecimal characters).");
+    addressInput?.focus();
+    return;
+  }
   const mimeType = getAttachmentMimeType(file);
   if (!mimeType || file.size > 8 * 1024 * 1024) {
     status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
@@ -1244,7 +1273,8 @@ async function submitPlanAttachment(index, button) {
       p_plan_key: levels[index].key,
       p_attachment_path: uploadedPath,
       p_attachment_name: file.name,
-      p_attachment_mime: mimeType
+      p_attachment_mime: mimeType,
+      p_usdt_address: usdtAddress
     });
     if (requestError) throw requestError;
     if (typeof requestId !== "string" || !requestId) {
@@ -1286,7 +1316,7 @@ async function submitPlanAttachment(index, button) {
       status.textContent = t("Could not upload proof: {error}", { error: authErrorMessage(error) });
     }
   } finally {
-    button.disabled = !fileInput.files[0];
+    updatePlanProofButton(proofCard);
   }
 }
 
@@ -1651,6 +1681,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   [
     [t("Email"), request.email || t("Unavailable")],
     [t("Board"), levels.find(level => level.key === request.plan_key)?.name ?? request.plan_key],
+    [t("USDT address (BEP-20)"), request.usdt_address || t("Not provided")],
     [
       t("Requested"),
       new Date(request.requested_at).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
@@ -1666,6 +1697,12 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
     details.append(detail);
   });
   info.append(details);
+  if (!request.usdt_address) {
+    const missingAddress = document.createElement("p");
+    missingAddress.className = "admin-entry-proof-note";
+    missingAddress.textContent = t("This request has no USDT address. Ask the member to submit it before accepting.");
+    info.append(missingAddress);
+  }
 
   const proof = document.createElement("div");
   proof.className = "admin-entry-proof";
@@ -1707,7 +1744,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   }
 
   const actions = createAdminEntryReviewActions(request.activity_id, {
-    acceptDisabled: !proofUrl
+    acceptDisabled: !proofUrl || !request.usdt_address
   });
   card.append(info, proof, actions);
   return card;
@@ -1799,7 +1836,7 @@ async function loadAdminPlanActivity() {
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
-      .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, rejected_at, attachment_path, attachment_name, created_at")
+      .select("id, user_id, plan_key, event_type, entry_status, usdt_address, confirmed_at, rejected_at, attachment_path, attachment_name, created_at")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) throw error;
@@ -1981,7 +2018,7 @@ async function loadAdminPlanActivity() {
           if (pendingEntry && file === group.files[0]) {
             fileRow.append(createAdminEntryReviewActions(pendingEntry.id, {
               compact: true,
-              acceptDisabled: !fileUrl
+              acceptDisabled: !fileUrl || !pendingEntry.usdt_address
             }));
           }
           filesCell.append(fileRow);
