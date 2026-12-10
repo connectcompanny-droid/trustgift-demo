@@ -274,8 +274,7 @@
 
           <div class="admin-tabs" role="tablist" aria-label="Administrator sections">
             <button class="admin-tab" id="admin-tab-review" type="button" role="tab" aria-controls="admin-panel-review" aria-selected="true" tabindex="0" data-admin-tab="review">Review entries</button>
-            <button class="admin-tab" id="admin-tab-members" type="button" role="tab" aria-controls="admin-panel-members" aria-selected="false" tabindex="-1" data-admin-tab="members">Members &amp; wallets</button>
-            <button class="admin-tab" id="admin-tab-centers" type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO</button>
+            <button class="admin-tab" id="admin-tab-centers" type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Tables, 3 centers &amp; FIFO</button>
             <button class="admin-tab" id="admin-tab-audit" type="button" role="tab" aria-controls="admin-panel-audit" aria-selected="false" tabindex="-1" data-admin-tab="audit">Audit &amp; history</button>
             <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support &amp; team</button>
           </div>
@@ -305,10 +304,19 @@
             </section>
           </section>
 
-          <section class="admin-tab-panel" id="admin-panel-members" role="tabpanel" aria-labelledby="admin-tab-members" tabindex="0" hidden>
-            <section class="surface-card admin-platform-members-panel">
+          <section class="admin-tab-panel" id="admin-panel-centers" role="tabpanel" aria-labelledby="admin-tab-centers" tabindex="0" hidden>
+            <section class="surface-card admin-center-panel">
               <div class="profile-section-title">
-                <h2>Platform members</h2>
+                <h2>Plans, 3 centers &amp; FIFO</h2>
+                <p>Persisted beneficiaries, gifts and active-cycle positions from Supabase. No sample members are shown.</p>
+              </div>
+              <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
+                <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
+              </div>
+            </section>
+            <section class="surface-card admin-platform-members-panel" aria-labelledby="admin-members-title">
+              <div class="profile-section-title">
+                <h2 id="admin-members-title">Platform members</h2>
                 <p>Browse registered accounts, their selected plans and the USDT wallet address last submitted for each plan.</p>
               </div>
               <div class="admin-member-filters">
@@ -335,18 +343,6 @@
                   <button class="button secondary-copy" id="admin-members-previous" type="button" disabled>Previous</button>
                   <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
                 </div>
-              </div>
-            </section>
-          </section>
-
-          <section class="admin-tab-panel" id="admin-panel-centers" role="tabpanel" aria-labelledby="admin-tab-centers" tabindex="0" hidden>
-            <section class="surface-card admin-center-panel">
-              <div class="profile-section-title">
-                <h2>Plans, 3 centers &amp; FIFO</h2>
-                <p>Persisted beneficiaries, gifts and active-cycle positions from Supabase. No sample members are shown.</p>
-              </div>
-              <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
-                <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
               </div>
             </section>
           </section>

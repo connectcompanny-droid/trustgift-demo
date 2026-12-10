@@ -1037,6 +1037,7 @@
     ["Refresh all data", "Actualiser toutes les données", "Actualizar todos los datos", "Atualizar todos os dados"],
     ["Administrator sections", "Sections de l'administration", "Secciones de administración", "Seções administrativas"],
     ["Review entries", "Réviser les entrées", "Revisar entradas", "Revisar entradas"],
+    ["Tables, 3 centers & FIFO", "Tables, 3 centres et FIFO", "Mesas, 3 centros y FIFO", "Mesas, 3 centros e FIFO"],
     ["Centers & FIFO", "Centres et FIFO", "Centros y FIFO", "Centros e FIFO"],
     ["Audit & history", "Audit et historique", "Auditoría e historial", "Auditoria e histórico"],
     ["Support & team", "Assistance et équipe", "Soporte y equipo", "Suporte e equipe"],

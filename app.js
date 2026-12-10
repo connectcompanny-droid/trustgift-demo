@@ -2001,7 +2001,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   const badge = document.createElement("span");
   badge.className = "admin-entry-request-status";
   badge.textContent = t(proofUrl ? "Awaiting review" : proofError ? "Proof link unavailable" : "Waiting for proof");
-  heading.append(identity, badge);
+  heading.append(identity);
   info.append(heading);
 
   const details = document.createElement("div");
@@ -2030,7 +2030,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   proof.className = "admin-entry-proof";
   const proofHeading = document.createElement("strong");
   proofHeading.textContent = t("Proof");
-  proof.append(proofHeading);
+  proof.append(proofHeading, badge);
   if (proofUrl) {
     if (request.attachment_mime?.startsWith("image/")) {
       const preview = document.createElement("a");
