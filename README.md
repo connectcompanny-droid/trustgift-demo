@@ -30,6 +30,8 @@ demo points only.
    - [`supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql`](./supabase/migrations/20261209110000_parallel_centers_admin_integrity.sql)
    - [`supabase/migrations/20261209113000_admin_plan_request_rpc_and_proof_resilience.sql`](./supabase/migrations/20261209113000_admin_plan_request_rpc_and_proof_resilience.sql)
    - [`supabase/migrations/20261209114100_admin_entry_whatsapp_contact.sql`](./supabase/migrations/20261209114100_admin_entry_whatsapp_contact.sql)
+   - [`supabase/migrations/20261209203400_admin_platform_member_directory.sql`](./supabase/migrations/20261209203400_admin_platform_member_directory.sql)
+   - [`supabase/migrations/20261209210000_sequential_center_cascade.sql`](./supabase/migrations/20261209210000_sequential_center_cascade.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -129,12 +131,14 @@ privacy retention details before public commercial use.
   balance is shown as unavailable because payment and payout tracking are not
   implemented. Apply `20261209103000_personal_dashboard_isolation.sql` to
   enable personal totals and restrict direct access to those tables.
-- **Parallel centers:** Each plan stores three independent FIFO centers with
-  ten positions each. Existing board data is backfilled only into CENTER 1;
-  CENTER 2 and CENTER 3 begin without a beneficiary or positions. Approved
-  entries go first to unassigned centers, then to the least-filled center,
-  with center number breaking ties.
-  The first approved request in an empty center establishes its beneficiary.
+- **Parallel centers:** Each plan stores three FIFO centers with ten positions
+  each. Approved requests fill CENTER 1 through position 10, then CENTER 2,
+  then CENTER 3. Each numbered position credits one tenth of the center reward.
+  The first approved request in an empty center establishes its beneficiary;
+  subsequent requests fill its positions. After all three centers complete
+  their ten positions, they reset together and their beneficiaries rotate.
+  Apply `supabase/migrations/20261209210000_sequential_center_cascade.sql` to
+  reorder active positions and enable sequential allocation.
 - **Referrals:** Referral codes are validated in the database. Counts and
   member lists are available only to the referring signed-in member. A referral
   is active after email confirmation.
@@ -154,6 +158,13 @@ privacy retention details before public commercial use.
   accept/reject requests; decisions are recorded in the database. Apply the
   `20261209102000_plan_entry_usdt_addresses.sql` migration before using this
   panel.
+- **Member directory:** The administrator panel includes a searchable,
+  paginated directory of registered accounts, selected plans, each plan's most
+  recently submitted BEP-20 wallet address, and voluntarily provided WhatsApp
+  contacts. Wallet copying and WhatsApp links are available only in the
+  administrator panel. Apply
+  `supabase/migrations/20261209203400_admin_platform_member_directory.sql`
+  before using the directory.
 - **Proof submissions:** A proof upload and its pending review request are
   recorded together by a database function. The latest proof-only records
   without a matching request are backfilled to the admin review queue by the

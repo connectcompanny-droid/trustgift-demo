@@ -274,6 +274,7 @@
 
           <div class="admin-tabs" role="tablist" aria-label="Administrator sections">
             <button class="admin-tab" id="admin-tab-review" type="button" role="tab" aria-controls="admin-panel-review" aria-selected="true" tabindex="0" data-admin-tab="review">Review entries</button>
+            <button class="admin-tab" id="admin-tab-members" type="button" role="tab" aria-controls="admin-panel-members" aria-selected="false" tabindex="-1" data-admin-tab="members">Members &amp; wallets</button>
             <button class="admin-tab" id="admin-tab-centers" type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO</button>
             <button class="admin-tab" id="admin-tab-audit" type="button" role="tab" aria-controls="admin-panel-audit" aria-selected="false" tabindex="-1" data-admin-tab="audit">Audit &amp; history</button>
             <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support &amp; team</button>
@@ -301,6 +302,40 @@
                 </label>
               </div>
               <div class="admin-entry-request-list" id="admin-entry-request-list" role="list" aria-live="polite"></div>
+            </section>
+          </section>
+
+          <section class="admin-tab-panel" id="admin-panel-members" role="tabpanel" aria-labelledby="admin-tab-members" tabindex="0" hidden>
+            <section class="surface-card admin-platform-members-panel">
+              <div class="profile-section-title">
+                <h2>Platform members</h2>
+                <p>Browse registered accounts, their selected plans and the USDT wallet address last submitted for each plan.</p>
+              </div>
+              <div class="admin-member-filters">
+                <label for="admin-members-search">Search members
+                  <input id="admin-members-search" type="search" autocomplete="off" placeholder="Name or @username">
+                </label>
+                <label for="admin-members-plan-filter">Filter by plan
+                  <select id="admin-members-plan-filter">
+                    <option value="all">All plans and accounts</option>
+                    <option value="bronze">Bronze</option>
+                    <option value="silver">Silver</option>
+                    <option value="gold">Gold</option>
+                    <option value="platinum">Platinum</option>
+                    <option value="palladium">Palladium</option>
+                    <option value="none">No plan selected</option>
+                  </select>
+                </label>
+              </div>
+              <p class="auth-status admin-members-status" id="admin-members-status" role="status" aria-live="polite"></p>
+              <div class="admin-members-list" id="admin-platform-members" aria-live="polite"></div>
+              <div class="admin-members-pagination">
+                <span id="admin-members-page">—</span>
+                <div>
+                  <button class="button secondary-copy" id="admin-members-previous" type="button" disabled>Previous</button>
+                  <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
+                </div>
+              </div>
             </section>
           </section>
 

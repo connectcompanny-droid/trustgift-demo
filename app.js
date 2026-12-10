@@ -105,6 +105,11 @@ function formatBeneficiaryUniqueId(rawId) {
   return cleaned || t("Unassigned");
 }
 
+function getNextOpenCenterIndex(centers) {
+  const nextOpenIndex = centers.findIndex(center => center.entriesThisCycle < boardPositionCount);
+  return nextOpenIndex < 0 ? 0 : nextOpenIndex;
+}
+
 function buildParallelCentersFromRemote(remote) {
   if (!Array.isArray(remote?.centers) || remote.centers.length !== parallelCenterCount) {
     throw new Error(t("Parallel centers are unavailable. Apply the latest Supabase migration and refresh."));
@@ -112,10 +117,13 @@ function buildParallelCentersFromRemote(remote) {
 
   return remote.centers.map((remoteCenter, centerIndex) => {
     const entries = remoteCenter.entries;
+    const remotePositions = remoteCenter.positions;
     const fifoQueue = remoteCenter.fifo_queue;
     const entriesThisCycle = remoteCenter.entries_this_cycle;
     if (Number(remoteCenter.center_number) !== centerIndex + 1
         || !Array.isArray(entries)
+        || (remotePositions !== undefined
+          && (!Array.isArray(remotePositions) || remotePositions.length !== boardPositionCount))
         || !Array.isArray(fifoQueue)
         || typeof entriesThisCycle !== "number"
         || entriesThisCycle < 0
@@ -145,23 +153,53 @@ function buildParallelCentersFromRemote(remote) {
       fifoQueue: []
     };
 
-    entries.forEach((entry, entryIndex) => {
-      const slotNumber = Number(entry.slot_number);
-      if (slotNumber !== entryIndex + 1 || !entry.username) {
-        throw new Error(t("Parallel center positions are not in FIFO order."));
+    if (Array.isArray(remotePositions)) {
+      let filledPositionCount = 0;
+      remotePositions.forEach((position, positionIndex) => {
+        const placeNumber = Number(position.place_number);
+        const username = position.username || "";
+        const correspondingEntry = entries[positionIndex];
+        const isCurrentUser = position.is_current_user === true;
+        const status = position.status || (username ? (isCurrentUser ? "validated" : "in_line") : "available");
+        if (placeNumber !== positionIndex + 1
+            || (username && placeNumber > entriesThisCycle)
+            || (!username && placeNumber <= entriesThisCycle)
+            || (username && (!correspondingEntry
+              || Number(correspondingEntry.slot_number) !== placeNumber
+              || correspondingEntry.username !== username))
+            || !["available", "in_line", "validated", "completed"].includes(status)) {
+          throw new Error(t("Parallel center positions are not in FIFO order."));
+        }
+        if (username) filledPositionCount += 1;
+        center.positions[positionIndex] = {
+          placeNumber,
+          username,
+          isCurrentUser,
+          status
+        };
+      });
+      if (filledPositionCount !== entriesThisCycle) {
+        throw new Error(t("Parallel center data is incomplete or inconsistent."));
       }
-      const isCurrentUser = entry.is_current_user === true;
-      const status = entry.status || (isCurrentUser ? "validated" : "in_line");
-      if (!["in_line", "validated", "completed"].includes(status)) {
-        throw new Error(t("Parallel center position has an invalid status."));
-      }
-      center.positions[entryIndex] = {
-        placeNumber: slotNumber,
-        username: entry.username,
-        isCurrentUser,
-        status
-      };
-    });
+    } else {
+      entries.forEach((entry, entryIndex) => {
+        const slotNumber = Number(entry.slot_number);
+        if (slotNumber !== entryIndex + 1 || !entry.username) {
+          throw new Error(t("Parallel center positions are not in FIFO order."));
+        }
+        const isCurrentUser = entry.is_current_user === true;
+        const status = entry.status || (isCurrentUser ? "validated" : "in_line");
+        if (!["in_line", "validated", "completed"].includes(status)) {
+          throw new Error(t("Parallel center position has an invalid status."));
+        }
+        center.positions[entryIndex] = {
+          placeNumber: slotNumber,
+          username: entry.username,
+          isCurrentUser,
+          status
+        };
+      });
+    }
 
     center.fifoQueue = fifoQueue.map((entry, entryIndex) => {
       if (entry.order !== entryIndex + 1 || !entry.username) {
@@ -527,9 +565,9 @@ function renderTables() {
     const unlocked = table.isUnlocked;
     const entryPoints = formatPoints(level.amount);
     const centerReward = formatPoints(level.received);
-    const pointsPerEntry = centerReward / 4;
+    const pointsPerEntry = centerReward / boardPositionCount;
     const nextTableCopy = index < levels.length - 1
-      ? t("Four entries unlock the next table.")
+      ? t("One approved entry unlocks the next table.")
       : t("This is the final configured table.");
     const centers = table.centers;
     const centerSummaryRows = centers.map(center =>
@@ -544,7 +582,7 @@ function renderTables() {
           <div><span>${t("Gifts received")}</span><strong>${table.giftsReceivedCount}</strong></div>
           <div><span>${t("Received this cycle")}</span><strong>${formatNumber(table.centerPoints)}</strong></div>
           <div><span>${t("Completed cycles")}</span><strong>${table.completedCycles}</strong></div>
-          <p>${t("The first 4 joint entries each credit {share} to the center once (total {total}).", {
+          <p>${t("Each of the 10 positions credits {share} to the center (total {total}).", {
             share: formatNumber(pointsPerEntry),
             total: formatNumber(centerReward)
           })}</p>
@@ -734,7 +772,7 @@ grid.addEventListener("click", async event => {
   if (openButton) {
     const index = Number(openButton.dataset.openDemoBoard);
     boardState.activeBoardIndex = index;
-    boardState.tables[index].activeCenterIndex = 0;
+    boardState.tables[index].activeCenterIndex = getNextOpenCenterIndex(boardState.tables[index].centers);
     recordPlanActivity(index, "plan_selected").catch(error => {
       console.error("Could not record selected plan.", error);
       showToast(t("Could not record plan activity: {error}", { error: authErrorMessage(error) }));
@@ -2059,6 +2097,167 @@ function createAdminEntryReviewActions(activityId, { compact = false, acceptDisa
 
 let adminEntryRequests = [];
 let adminEntryRequestLoadError = "";
+const adminMembersPageSize = 50;
+let adminMembersOffset = 0;
+let adminMembersTotal = 0;
+let adminMembersSearchTimer = null;
+let adminMembersLoadSequence = 0;
+
+function createAdminMemberCard(member) {
+  const card = document.createElement("article");
+  card.className = "admin-platform-member-card";
+
+  const heading = document.createElement("div");
+  heading.className = "admin-platform-member-heading";
+  const identity = document.createElement("div");
+  identity.className = "admin-platform-member-identity";
+  const nameRow = document.createElement("div");
+  nameRow.className = "admin-entry-request-name-row";
+  const name = document.createElement("h3");
+  name.textContent = member.full_name || t("Member");
+  nameRow.append(name, createWhatsAppContactControl(member, member.full_name || member.username || t("Member")));
+  identity.append(nameRow);
+  if (member.username) {
+    const username = document.createElement("small");
+    username.className = "admin-entry-request-username";
+    username.textContent = `@${member.username}`;
+    identity.append(username);
+  }
+  heading.append(identity);
+
+  const plans = document.createElement("div");
+  plans.className = "admin-platform-member-plans";
+  if (!member.plans.length) {
+    const noPlans = document.createElement("p");
+    noPlans.className = "admin-member-no-plans";
+    noPlans.textContent = t("No plan selected.");
+    plans.append(noPlans);
+  }
+
+  member.plans.forEach(plan => {
+    const planCard = document.createElement("section");
+    planCard.className = "admin-member-plan";
+    const planHeading = document.createElement("div");
+    planHeading.className = "admin-member-plan-heading";
+    const planName = document.createElement("h4");
+    planName.textContent = plan.plan_name || plan.plan_key;
+    const state = document.createElement("span");
+    const stateKey = plan.entry_status || "selected";
+    state.className = `admin-member-plan-status ${stateKey}`;
+    state.textContent = t({
+      pending: "Pending",
+      confirmed: "Confirmed",
+      rejected: "Rejected",
+      selected: "Plan selected"
+    }[stateKey] || "Plan selected");
+    planHeading.append(planName, state);
+
+    const wallet = document.createElement("div");
+    wallet.className = "admin-member-wallet";
+    const walletLabel = document.createElement("span");
+    walletLabel.textContent = t("USDT wallet (BEP-20)");
+    wallet.append(walletLabel);
+    if (plan.usdt_address) {
+      const walletRow = document.createElement("div");
+      walletRow.className = "admin-member-wallet-row";
+      const address = document.createElement("code");
+      address.textContent = plan.usdt_address;
+      const copyButton = document.createElement("button");
+      copyButton.className = "button secondary-copy";
+      copyButton.type = "button";
+      copyButton.textContent = t("Copy wallet");
+      copyButton.setAttribute("aria-label", t("Copy {plan} wallet address", { plan: plan.plan_name || plan.plan_key }));
+      copyButton.addEventListener("click", async () => {
+        copyButton.disabled = true;
+        try {
+          await navigator.clipboard.writeText(plan.usdt_address);
+          document.querySelector("#admin-members-status").textContent = t("Wallet address copied.");
+        } catch (error) {
+          console.error("Could not copy a member wallet address.", error);
+          document.querySelector("#admin-members-status").textContent = t("Could not copy wallet address: {error}", {
+            error: authErrorMessage(error)
+          });
+        } finally {
+          copyButton.disabled = false;
+        }
+      });
+      walletRow.append(address, copyButton);
+      wallet.append(walletRow);
+    } else {
+      const unavailable = document.createElement("p");
+      unavailable.className = "admin-member-no-wallet";
+      unavailable.textContent = t("No wallet address submitted for this plan.");
+      wallet.append(unavailable);
+    }
+
+    planCard.append(planHeading, wallet);
+    plans.append(planCard);
+  });
+
+  card.append(heading, plans);
+  return card;
+}
+
+function renderAdminPlatformMembers(members) {
+  const list = document.querySelector("#admin-platform-members");
+  list.replaceChildren();
+  if (!members.length) {
+    const empty = document.createElement("p");
+    empty.className = "admin-entry-empty";
+    empty.textContent = t("No members match these filters.");
+    list.append(empty);
+    return;
+  }
+  list.append(...members.map(member => createAdminMemberCard({
+    ...member,
+    plans: Array.isArray(member.plans) ? member.plans : []
+  })));
+}
+
+async function loadAdminPlatformMembers() {
+  if (!isTrustGiftAdmin()) return;
+  const loadSequence = ++adminMembersLoadSequence;
+  const status = document.querySelector("#admin-members-status");
+  const search = document.querySelector("#admin-members-search").value.trim().replace(/^@/, "");
+  const planKey = document.querySelector("#admin-members-plan-filter").value;
+  const previous = document.querySelector("#admin-members-previous");
+  const next = document.querySelector("#admin-members-next");
+  previous.disabled = true;
+  next.disabled = true;
+  status.textContent = t("Loading platform members…");
+
+  try {
+    const { data: members, error } = await supabaseClient.rpc("admin_platform_members", {
+      p_search: search || null,
+      p_plan_key: planKey === "all" ? null : planKey,
+      p_limit: adminMembersPageSize,
+      p_offset: adminMembersOffset
+    });
+    if (error) throw error;
+    if (loadSequence !== adminMembersLoadSequence) return;
+
+    const result = members ?? [];
+    adminMembersTotal = Number(result[0]?.total_count ?? 0);
+    renderAdminPlatformMembers(result);
+    const firstItem = result.length ? adminMembersOffset + 1 : 0;
+    const lastItem = adminMembersOffset + result.length;
+    status.textContent = t("Showing {first}–{last} of {total} members.", {
+      first: firstItem,
+      last: lastItem,
+      total: adminMembersTotal
+    });
+    document.querySelector("#admin-members-page").textContent = t("Page {page}", {
+      page: Math.floor(adminMembersOffset / adminMembersPageSize) + 1
+    });
+    previous.disabled = adminMembersOffset === 0;
+    next.disabled = adminMembersOffset + result.length >= adminMembersTotal;
+  } catch (error) {
+    if (loadSequence !== adminMembersLoadSequence) return;
+    console.error("Could not load platform members for the administrator.", error);
+    document.querySelector("#admin-platform-members").replaceChildren();
+    status.textContent = t("Could not load platform members: {error}", { error: authErrorMessage(error) });
+  }
+}
 
 function renderAdminEntryRequests() {
   const list = document.querySelector("#admin-entry-request-list");
@@ -2578,6 +2777,27 @@ adminTabList.addEventListener("keydown", event => {
 document.querySelector("#admin-entry-plan-filter").addEventListener("change", renderAdminEntryRequests);
 document.querySelector("#admin-entry-search").addEventListener("input", renderAdminEntryRequests);
 document.querySelector("#admin-activity-status-filter").addEventListener("change", applyAdminActivityStatusFilter);
+document.querySelector("#admin-members-search").addEventListener("input", () => {
+  clearTimeout(adminMembersSearchTimer);
+  adminMembersSearchTimer = setTimeout(() => {
+    adminMembersOffset = 0;
+    loadAdminPlatformMembers();
+  }, 250);
+});
+document.querySelector("#admin-members-plan-filter").addEventListener("change", () => {
+  adminMembersOffset = 0;
+  loadAdminPlatformMembers();
+});
+document.querySelector("#admin-members-previous").addEventListener("click", () => {
+  if (adminMembersOffset === 0) return;
+  adminMembersOffset = Math.max(0, adminMembersOffset - adminMembersPageSize);
+  loadAdminPlatformMembers();
+});
+document.querySelector("#admin-members-next").addEventListener("click", () => {
+  if (adminMembersOffset + adminMembersPageSize >= adminMembersTotal) return;
+  adminMembersOffset += adminMembersPageSize;
+  loadAdminPlatformMembers();
+});
 
 document.querySelector("#refresh-plan-activity").addEventListener("click", async event => {
   const refresh = event.currentTarget;
@@ -2586,7 +2806,8 @@ document.querySelector("#refresh-plan-activity").addEventListener("click", async
     await Promise.all([
       loadAdminPlanActivity(),
       loadAdminSupportSummary(),
-      loadBoardsState()
+      loadBoardsState(),
+      loadAdminPlatformMembers()
     ]);
     renderAdminCenterSummary();
   } catch (error) {
@@ -2628,6 +2849,7 @@ const handleAdminEntryReview = async event => {
       }
     }
     await loadAdminPlanActivity();
+    await loadAdminPlatformMembers();
     status.textContent = boardRefreshError
       ? t("Entry accepted, but board refresh failed: {error}", { error: authErrorMessage(boardRefreshError) })
       : t(action === "accept" ? "Entry accepted." : "Entry rejected.");
@@ -2659,6 +2881,7 @@ async function loadActiveRouteData() {
     await loadSupportAccess();
     await loadAdminSupportSummary();
     await loadAdminPlanActivity();
+    await loadAdminPlatformMembers();
   }
 }
 
