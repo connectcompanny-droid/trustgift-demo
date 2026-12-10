@@ -1922,7 +1922,7 @@ async function loadAdminSupportSummary() {
   }
 }
 
-function createWhatsAppContactControl(request, displayName) {
+function createWhatsAppContactControl(request, displayName, presetMessage = "") {
   const hasContactFields = Object.prototype.hasOwnProperty.call(request, "whatsapp_country_code")
     && Object.prototype.hasOwnProperty.call(request, "whatsapp_number");
   const hasCountryCode = /^\+[1-9]\d{0,2}$/.test(request.whatsapp_country_code ?? "");
@@ -1932,7 +1932,7 @@ function createWhatsAppContactControl(request, displayName) {
   const control = document.createElement(isValidNumber ? "a" : "button");
   control.className = "admin-whatsapp-contact";
   if (isValidNumber) {
-    control.href = `https://wa.me/${digits}`;
+    control.href = `https://wa.me/${digits}${presetMessage ? `?text=${encodeURIComponent(presetMessage)}` : ""}`;
     control.target = "_blank";
     control.rel = "noopener noreferrer";
     const label = t("Contact {name} on WhatsApp", { name: displayName });
@@ -2103,10 +2103,73 @@ let adminMembersTotal = 0;
 let adminMembersSearchTimer = null;
 let adminMembersLoadSequence = 0;
 
+const adminMemberAttachmentLabels = { entry_proof: "Entry proof", support: "Support attachment" };
+
+function createAdminActionButton(label, action, extraClass = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `button admin-user-action ${extraClass}`.trim();
+  button.dataset.userAction = action;
+  button.textContent = t(label);
+  return button;
+}
+
+function createAdminMemberPosition(member, position) {
+  const item = document.createElement("div");
+  item.className = "admin-user-position";
+  item.dataset.planKey = position.plan_key;
+
+  const summary = document.createElement("div");
+  summary.className = "admin-user-position-summary";
+  const planName = document.createElement("strong");
+  planName.textContent = position.plan_name || position.plan_key;
+  const where = document.createElement("span");
+  where.textContent = position.role === "beneficiary"
+    ? t("Beneficiary of CENTER {number}", { number: position.center_number })
+    : t("CENTER {center} · position {slot}/10", { center: position.center_number, slot: position.slot_number });
+  summary.append(planName, where);
+  item.append(summary);
+
+  if (position.role !== "member") return item;
+
+  const controls = document.createElement("div");
+  controls.className = "admin-user-position-controls";
+  const up = createAdminActionButton("Move up 1", "move-up", "secondary-copy");
+  up.dataset.planKey = position.plan_key;
+  up.dataset.position = String(position.position);
+  up.disabled = position.position <= 1;
+
+  const centerSelect = document.createElement("select");
+  centerSelect.setAttribute("aria-label", t("Target center"));
+  centerSelect.dataset.moveCenter = position.plan_key;
+  [1, 2, 3].forEach(number => {
+    const option = new Option(t("CENTER {number}", { number }), String(number));
+    option.selected = number === position.center_number;
+    centerSelect.add(option);
+  });
+  const slotSelect = document.createElement("select");
+  slotSelect.setAttribute("aria-label", t("Target position"));
+  slotSelect.dataset.moveSlot = position.plan_key;
+  for (let slot = 1; slot <= boardPositionCount; slot += 1) {
+    const option = new Option(String(slot), String(slot));
+    option.selected = slot === position.slot_number;
+    slotSelect.add(option);
+  }
+  const apply = createAdminActionButton("Apply position", "move-to", "secondary-copy");
+  apply.dataset.planKey = position.plan_key;
+  controls.append(up, centerSelect, slotSelect, apply);
+  item.append(controls);
+  return item;
+}
+
 function createAdminMemberCard(member) {
   const card = document.createElement("article");
-  card.className = "admin-platform-member-card";
+  card.className = `admin-platform-member-card admin-user-card${member.is_blocked ? " is-blocked" : ""}`;
+  card.dataset.userId = member.user_id;
+  card.dataset.username = member.username || "";
+  const displayName = member.full_name || member.username || t("Member");
 
+  // Column 1: identity, contact and state
   const heading = document.createElement("div");
   heading.className = "admin-platform-member-heading";
   const identity = document.createElement("div");
@@ -2114,8 +2177,12 @@ function createAdminMemberCard(member) {
   const nameRow = document.createElement("div");
   nameRow.className = "admin-entry-request-name-row";
   const name = document.createElement("h3");
-  name.textContent = member.full_name || t("Member");
-  nameRow.append(name, createWhatsAppContactControl(member, member.full_name || member.username || t("Member")));
+  name.textContent = displayName;
+  nameRow.append(name, createWhatsAppContactControl(
+    member,
+    displayName,
+    t("Hello {name}, this is the TrustGift administration team contacting you about your account.", { name: displayName })
+  ));
   identity.append(nameRow);
   if (member.username) {
     const username = document.createElement("small");
@@ -2123,78 +2190,115 @@ function createAdminMemberCard(member) {
     username.textContent = `@${member.username}`;
     identity.append(username);
   }
+  const state = document.createElement("span");
+  state.className = `admin-user-state ${member.is_blocked ? "blocked" : "active"}`;
+  state.textContent = member.is_blocked ? t("Blocked") : t("Active");
+  identity.append(state);
   heading.append(identity);
 
-  const plans = document.createElement("div");
-  plans.className = "admin-platform-member-plans";
-  if (!member.plans.length) {
-    const noPlans = document.createElement("p");
-    noPlans.className = "admin-member-no-plans";
-    noPlans.textContent = t("No plan selected.");
-    plans.append(noPlans);
+  const contact = document.createElement("dl");
+  contact.className = "admin-user-contact";
+  [
+    [t("Email"), member.email],
+    [t("Phone"), member.phone],
+    [t("Joined"), member.created_at
+      ? new Date(member.created_at).toLocaleDateString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
+      : null]
+  ].forEach(([label, value]) => {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const description = document.createElement("dd");
+    description.textContent = value || t("Unavailable");
+    contact.append(term, description);
+  });
+  if (member.is_blocked && member.blocked_reason) {
+    const reason = document.createElement("p");
+    reason.className = "admin-user-block-reason";
+    reason.textContent = t("Block reason: {reason}", { reason: member.blocked_reason });
+    heading.append(contact, reason);
+  } else {
+    heading.append(contact);
   }
 
-  member.plans.forEach(plan => {
-    const planCard = document.createElement("section");
-    planCard.className = "admin-member-plan";
-    const planHeading = document.createElement("div");
-    planHeading.className = "admin-member-plan-heading";
-    const planName = document.createElement("h4");
-    planName.textContent = plan.plan_name || plan.plan_key;
-    const state = document.createElement("span");
-    const stateKey = plan.entry_status || "selected";
-    state.className = `admin-member-plan-status ${stateKey}`;
-    state.textContent = t({
-      pending: "Pending",
-      confirmed: "Confirmed",
-      rejected: "Rejected",
-      selected: "Plan selected"
-    }[stateKey] || "Plan selected");
-    planHeading.append(planName, state);
-
+  // Column 2: plan, board position, wallet
+  const plans = document.createElement("div");
+  plans.className = "admin-platform-member-plans";
+  const planLine = document.createElement("p");
+  planLine.className = "admin-user-plan-line";
+  const highest = levels.find(level => level.key === member.highest_plan_key);
+  planLine.textContent = highest
+    ? t("Current plan: {plan}", { plan: highest.name })
+    : t("No confirmed plan yet.");
+  plans.append(planLine);
+  if (!member.positions.length) {
+    const none = document.createElement("p");
+    none.className = "admin-member-no-plans";
+    none.textContent = t("No board position yet.");
+    plans.append(none);
+  }
+  member.positions.forEach(position => plans.append(createAdminMemberPosition(member, position)));
+  if (member.usdt_address) {
     const wallet = document.createElement("div");
     wallet.className = "admin-member-wallet";
     const walletLabel = document.createElement("span");
     walletLabel.textContent = t("USDT wallet (BEP-20)");
-    wallet.append(walletLabel);
-    if (plan.usdt_address) {
-      const walletRow = document.createElement("div");
-      walletRow.className = "admin-member-wallet-row";
-      const address = document.createElement("code");
-      address.textContent = plan.usdt_address;
-      const copyButton = document.createElement("button");
-      copyButton.className = "button secondary-copy";
-      copyButton.type = "button";
-      copyButton.textContent = t("Copy wallet");
-      copyButton.setAttribute("aria-label", t("Copy {plan} wallet address", { plan: plan.plan_name || plan.plan_key }));
-      copyButton.addEventListener("click", async () => {
-        copyButton.disabled = true;
-        try {
-          await navigator.clipboard.writeText(plan.usdt_address);
-          document.querySelector("#admin-members-status").textContent = t("Wallet address copied.");
-        } catch (error) {
-          console.error("Could not copy a member wallet address.", error);
-          document.querySelector("#admin-members-status").textContent = t("Could not copy wallet address: {error}", {
-            error: authErrorMessage(error)
-          });
-        } finally {
-          copyButton.disabled = false;
-        }
-      });
-      walletRow.append(address, copyButton);
-      wallet.append(walletRow);
-    } else {
-      const unavailable = document.createElement("p");
-      unavailable.className = "admin-member-no-wallet";
-      unavailable.textContent = t("No wallet address submitted for this plan.");
-      wallet.append(unavailable);
-    }
+    const walletRow = document.createElement("div");
+    walletRow.className = "admin-member-wallet-row";
+    const address = document.createElement("code");
+    address.textContent = member.usdt_address;
+    const copy = createAdminActionButton("Copy wallet", "copy-wallet", "secondary-copy");
+    copy.dataset.wallet = member.usdt_address;
+    walletRow.append(address, copy);
+    wallet.append(walletLabel, walletRow);
+    plans.append(wallet);
+  }
 
-    planCard.append(planHeading, wallet);
-    plans.append(planCard);
-  });
+  // Column 3: attachment and actions
+  const side = document.createElement("div");
+  side.className = "admin-user-side";
+  const attachment = document.createElement("div");
+  attachment.className = "admin-user-attachment";
+  const attachmentTitle = document.createElement("strong");
+  attachmentTitle.textContent = t("Latest attachment");
+  attachment.append(attachmentTitle);
+  if (member.latest_attachment?.path) {
+    const meta = document.createElement("span");
+    meta.textContent = `${t(adminMemberAttachmentLabels[member.latest_attachment.source] || "Attachment")} · ${member.latest_attachment.name || ""}`;
+    const view = createAdminActionButton("View attachment", "view-attachment", "secondary-copy");
+    view.dataset.path = member.latest_attachment.path;
+    view.dataset.name = member.latest_attachment.name || "";
+    view.dataset.mime = member.latest_attachment.mime || "";
+    const preview = document.createElement("div");
+    preview.className = "admin-user-attachment-preview";
+    preview.hidden = true;
+    attachment.append(meta, view, preview);
+  } else {
+    const none = document.createElement("span");
+    none.textContent = t("No attachment uploaded.");
+    attachment.append(none);
+  }
 
-  card.append(heading, plans);
+  const actions = document.createElement("div");
+  actions.className = "admin-user-actions";
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", t("User actions"));
+  const nextPlan = levels.find(level => level.key === member.next_plan_key);
+  const promote = createAdminActionButton("Promote plan", "promote");
+  if (nextPlan) promote.textContent = t("Promote to {plan}", { plan: nextPlan.name });
+  promote.dataset.nextPlan = member.next_plan_key || "";
+  promote.disabled = !nextPlan || member.is_blocked;
+  const block = createAdminActionButton(member.is_blocked ? "Unblock user" : "Block user", member.is_blocked ? "unblock" : "block");
+  const remove = createAdminActionButton("Delete user", "delete", "admin-user-delete");
+  if (member.is_protected) {
+    [block, remove].forEach(button => {
+      button.disabled = true;
+      button.title = t("Administrator accounts and your own account cannot be blocked or deleted.");
+    });
+  }
+  actions.append(promote, block, remove);
+  side.append(attachment, actions);
+
+  card.append(heading, plans, side);
   return card;
 }
 
@@ -2210,7 +2314,7 @@ function renderAdminPlatformMembers(members) {
   }
   list.append(...members.map(member => createAdminMemberCard({
     ...member,
-    plans: Array.isArray(member.plans) ? member.plans : []
+    positions: Array.isArray(member.positions) ? member.positions : []
   })));
 }
 
@@ -2219,7 +2323,7 @@ async function loadAdminPlatformMembers() {
   const loadSequence = ++adminMembersLoadSequence;
   const status = document.querySelector("#admin-members-status");
   const search = document.querySelector("#admin-members-search").value.trim().replace(/^@/, "");
-  const planKey = document.querySelector("#admin-members-plan-filter").value;
+  const planKey = document.querySelector("#admin-members-plan-filter").value; // user state filter
   const previous = document.querySelector("#admin-members-previous");
   const next = document.querySelector("#admin-members-next");
   previous.disabled = true;
@@ -2227,9 +2331,9 @@ async function loadAdminPlatformMembers() {
   status.textContent = t("Loading platform members…");
 
   try {
-    const { data: members, error } = await supabaseClient.rpc("admin_platform_members", {
+    const { data: members, error } = await supabaseClient.rpc("admin_list_users", {
       p_search: search || null,
-      p_plan_key: planKey === "all" ? null : planKey,
+      p_state: planKey,
       p_limit: adminMembersPageSize,
       p_offset: adminMembersOffset
     });
@@ -2797,6 +2901,164 @@ document.querySelector("#admin-members-next").addEventListener("click", () => {
   if (adminMembersOffset + adminMembersPageSize >= adminMembersTotal) return;
   adminMembersOffset += adminMembersPageSize;
   loadAdminPlatformMembers();
+});
+
+async function runAdminUserAction(card, button, task, successMessage) {
+  const status = document.querySelector("#admin-members-status");
+  const controls = card.querySelectorAll("button, select");
+  controls.forEach(control => { control.disabled = true; });
+  status.textContent = t("Working…");
+  try {
+    await task();
+    status.textContent = successMessage;
+    try {
+      await loadBoardsState();
+      renderAdminCenterSummary();
+    } catch (boardError) {
+      console.error("The user action succeeded, but the board view could not be refreshed.", boardError);
+    }
+    await loadAdminPlanActivity();
+    // Reloading the list replaces the card, restoring the correct enabled state.
+    const keepMessage = successMessage;
+    await loadAdminPlatformMembers();
+    status.textContent = keepMessage;
+  } catch (error) {
+    console.error("Administrator user action failed.", error);
+    status.textContent = t("Action failed: {error}", { error: authErrorMessage(error) });
+    controls.forEach(control => { control.disabled = false; });
+    // Re-evaluate states that must stay disabled (e.g. first position, protected accounts).
+    await loadAdminPlatformMembers();
+    status.textContent = t("Action failed: {error}", { error: authErrorMessage(error) });
+  }
+}
+
+function adminMovePositionToCenterSlot(position) {
+  return { center: Math.floor((position - 1) / boardPositionCount) + 1, slot: ((position - 1) % boardPositionCount) + 1 };
+}
+
+document.querySelector("#admin-platform-members").addEventListener("click", async event => {
+  const button = event.target.closest("[data-user-action]");
+  if (!button || !isTrustGiftAdmin() || !supabaseClient) return;
+  const card = button.closest(".admin-user-card");
+  if (!card) return;
+  const action = button.dataset.userAction;
+  const userId = card.dataset.userId;
+  const username = card.dataset.username;
+  const label = username ? `@${username}` : t("this member");
+  const status = document.querySelector("#admin-members-status");
+
+  if (action === "copy-wallet") {
+    try {
+      await navigator.clipboard.writeText(button.dataset.wallet);
+      status.textContent = t("Wallet address copied.");
+    } catch (error) {
+      status.textContent = t("Could not copy wallet address: {error}", { error: authErrorMessage(error) });
+    }
+    return;
+  }
+
+  if (action === "view-attachment") {
+    const preview = card.querySelector(".admin-user-attachment-preview");
+    button.disabled = true;
+    try {
+      const { data, error } = await supabaseClient.storage
+        .from("support-attachments")
+        .createSignedUrl(button.dataset.path, 600);
+      if (error) throw error;
+      preview.replaceChildren();
+      const mime = button.dataset.mime;
+      if (mime.startsWith("image/")) {
+        const link = document.createElement("a");
+        link.href = data.signedUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        const image = document.createElement("img");
+        image.src = data.signedUrl;
+        image.alt = t("Attachment from {name}", { name: label });
+        link.append(image);
+        preview.append(link);
+      }
+      const open = document.createElement("a");
+      open.href = data.signedUrl;
+      open.target = "_blank";
+      open.rel = "noopener noreferrer";
+      open.textContent = mime === "application/pdf"
+        ? t("Open PDF: {name}", { name: button.dataset.name })
+        : t("Open file: {name}", { name: button.dataset.name });
+      preview.append(open);
+      preview.hidden = false;
+      status.textContent = t("Attachment link is valid for 10 minutes.");
+    } catch (error) {
+      console.error("Could not open the member attachment.", error);
+      status.textContent = t("Could not open attachment: {error}", { error: authErrorMessage(error) });
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+
+  if (action === "block") {
+    if (!window.confirm(t("Block {user}? They will be signed out and will not be able to sign in or send requests.", { user: label }))) return;
+    const reason = window.prompt(t("Reason for blocking (optional):"), "");
+    if (reason === null) return;
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_set_user_blocked", {
+        p_user_id: userId, p_blocked: true, p_reason: reason.trim() || null
+      });
+      if (error) throw error;
+    }, t("{user} was blocked.", { user: label }));
+  } else if (action === "unblock") {
+    if (!window.confirm(t("Unblock {user}?", { user: label }))) return;
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_set_user_blocked", { p_user_id: userId, p_blocked: false });
+      if (error) throw error;
+    }, t("{user} was unblocked.", { user: label }));
+  } else if (action === "delete") {
+    if (!window.confirm(t("Permanently delete {user}? This removes the account, its data and its board positions, and cannot be undone.", { user: label }))) return;
+    const typed = window.prompt(t("To confirm, type the username {user} exactly:", { user: label }), "");
+    if (typed === null) return;
+    if (typed.trim().replace(/^@/, "").toLowerCase() !== username.toLowerCase()) {
+      status.textContent = t("The username did not match. Nothing was deleted.");
+      return;
+    }
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_delete_user", { p_user_id: userId, p_confirm_username: typed.trim() });
+      if (error) throw error;
+    }, t("{user} was deleted.", { user: label }));
+  } else if (action === "promote") {
+    const nextPlan = levels.find(level => level.key === button.dataset.nextPlan);
+    if (!nextPlan) return;
+    if (!window.confirm(t("Promote {user} to {plan}? They will be placed in the plan queue as an accepted entry.", { user: label, plan: nextPlan.name }))) return;
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_promote_user_plan", {
+        p_user_id: userId, p_plan_key: nextPlan.key
+      });
+      if (error) throw error;
+    }, t("{user} was promoted to {plan}.", { user: label, plan: nextPlan.name }));
+  } else if (action === "move-up" || action === "move-to") {
+    const planKey = button.dataset.planKey;
+    let target;
+    if (action === "move-up") {
+      target = adminMovePositionToCenterSlot(Number(button.dataset.position) - 1);
+    } else {
+      const row = button.closest(".admin-user-position");
+      target = {
+        center: Number(row.querySelector("[data-move-center]").value),
+        slot: Number(row.querySelector("[data-move-slot]").value)
+      };
+      if ((target.center - 1) * boardPositionCount + target.slot === Number(row.querySelector('[data-user-action="move-up"]').dataset.position)) {
+        status.textContent = t("The member is already in that position.");
+        return;
+      }
+      if (!window.confirm(t("Move {user} to CENTER {center}, position {slot}?", { user: label, center: target.center, slot: target.slot }))) return;
+    }
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_move_user_position", {
+        p_user_id: userId, p_plan_key: planKey, p_center_number: target.center, p_slot_number: target.slot
+      });
+      if (error) throw error;
+    }, t("{user} moved to CENTER {center}, position {slot}.", { user: label, center: target.center, slot: target.slot }));
+  }
 });
 
 document.querySelector("#refresh-plan-activity").addEventListener("click", async event => {
