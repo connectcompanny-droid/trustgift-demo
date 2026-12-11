@@ -171,10 +171,27 @@ function buildParallelCentersFromRemote(remote) {
       throw new Error(t("Parallel center data is incomplete or inconsistent."));
     }
 
+    const validatedDonors = remoteCenter.validated_donors_count === undefined
+      ? entriesThisCycle
+      : Number(remoteCenter.validated_donors_count);
+    if (!Number.isInteger(validatedDonors) || validatedDonors !== entriesThisCycle) {
+      throw new Error(t("Parallel center data is incomplete or inconsistent."));
+    }
+    // The beneficiary is a separate seat: never one of the donor positions of the same center.
+    const beneficiaryName = remoteCenter.beneficiary_username ?? remoteCenter.center_username ?? "";
+    if (beneficiaryName && remotePositions?.some(position => position.username
+        && position.username.replace(/^@/, "") === String(beneficiaryName).replace(/^@/, ""))) {
+      throw new Error(t("Parallel center data is incomplete or inconsistent."));
+    }
+
     const center = {
       centerNumber: centerIndex + 1,
       centerUser: remoteCenter.center_username ?? "",
-      centerId: formatBeneficiaryUniqueId(remoteCenter.center_user_id),
+      centerId: remoteCenter.beneficiary_unique_id || formatBeneficiaryUniqueId(remoteCenter.center_user_id),
+      cycleNumber: Number(remoteCenter.cycle_number ?? (Number(remoteCenter.completed_cycles) + 1)),
+      cycleStatus: remoteCenter.cycle_status === "awaiting_beneficiary" ? "awaiting_beneficiary" : "open",
+      validatedDonors,
+      nextEligibleBeneficiary: remoteCenter.next_eligible_beneficiary ?? "",
       giftsReceivedCount: remoteCenter.gifts_received_count,
       isCurrentCenter: remoteCenter.is_current_center === true,
       positions: Array.from({ length: boardPositionCount }, (_, index) => ({
@@ -312,6 +329,8 @@ async function loadBoardsState() {
 
     return {
       isUnlocked: remote.is_unlocked === true,
+      beneficiaryQueue: Array.isArray(remote.beneficiary_queue) ? remote.beneficiary_queue : [],
+      nextEligibleBeneficiary: remote.next_eligible_beneficiary ?? "",
       centerUser: primaryCenter.centerUser,
       centerId: primaryCenter.centerId,
       giftsReceivedCount: primaryCenter.giftsReceivedCount,
@@ -557,7 +576,8 @@ function renderParallelCentersOverview(table) {
           <small class="parallel-center-id" data-i18n-ignore>${center.centerId}</small>
           <div class="center-progress-bars">${barSegments}</div>
           <div class="parallel-center-meta">
-            <span>${t("{count}/10 positions filled", { count: center.entriesThisCycle })}</span>
+            <span>${t("Cycle {number}", { number: center.cycleNumber })} · ${center.cycleStatus === "awaiting_beneficiary" ? t("Awaiting beneficiary") : t("Cycle open")}</span>
+            <span>${t("{count}/10 validated donors", { count: center.validatedDonors })}</span>
             <span>${t("{count} gifts", { count: center.giftsReceivedCount })} · ${formatNumber(center.centerPoints)}</span>
           </div>
         </button>`;
@@ -568,14 +588,15 @@ function renderParallelCentersOverview(table) {
 
 function renderFifoQueueSection(center) {
   const queueItems = center.fifoQueue;
-  const nextEligible = queueItems[0]?.username || t("Pending");
+  const nextEligible = center.nextEligibleBeneficiary || t("Pending");
 
   return `<section class="fifo-queue-panel" aria-label="${t("FIFO Waiting Queue")}">
     <div class="fifo-queue-header">
       <h4>${t("FIFO Waiting Queue")}</h4>
       <span>${t("Total members")}: <strong>${queueItems.length}</strong></span>
     </div>
-    <p class="fifo-next-member">${t("Next eligible member")}: <strong data-i18n-ignore>${nextEligible}</strong></p>
+    <p class="fifo-next-member">${t("Next eligible beneficiary")}: <strong data-i18n-ignore>${nextEligible === t("Pending") ? nextEligible : `@${nextEligible}`}</strong></p>
+    <p class="fifo-rule-note">${t("When this center reaches 10 validated donors its cycle closes and the next eligible beneficiary opens a new cycle at 0/10. The other two centers are not affected.")}</p>
     ${queueItems.length
       ? `<ol class="fifo-queue-list">${queueItems.map(item => {
           const meta = getPositionStatusMeta(item.status);
@@ -929,7 +950,7 @@ function renderBoard(index) {
   const tenPositionsSection = `<section class="ten-positions-board" aria-label="${t("10 Gift Positions")}">
     <div class="demo-number-heading">
       <h4>CENTER ${activeCenter.centerNumber} · ${t("10 Gift Positions")}</h4>
-      <span>${t("{count}/10 positions filled", { count: activeCenter.entriesThisCycle })}</span>
+      <span>${t("{count}/10 validated donors", { count: activeCenter.validatedDonors })} · ${t("Cycle {number}", { number: activeCenter.cycleNumber })}</span>
     </div>
     <ol class="demo-board-places ten-positions-grid">${positionsHtml}</ol>
   </section>`;
@@ -2412,8 +2433,9 @@ function createAdminMemberPosition(member, position) {
   controls.className = "admin-user-position-controls";
   const up = createAdminActionButton("Move up 1", "move-up", "secondary-copy");
   up.dataset.planKey = position.plan_key;
-  up.dataset.position = String(position.position);
-  up.disabled = position.position <= 1;
+  up.dataset.center = String(position.center_number);
+  up.dataset.slot = String(position.slot_number);
+  up.disabled = position.slot_number <= 1;
 
   const centerSelect = document.createElement("select");
   centerSelect.setAttribute("aria-label", t("Target center"));
@@ -2433,7 +2455,9 @@ function createAdminMemberPosition(member, position) {
   }
   const down = createAdminActionButton("Move down 1", "move-down", "secondary-copy");
   down.dataset.planKey = position.plan_key;
-  down.dataset.position = String(position.position);
+  down.dataset.center = String(position.center_number);
+  down.dataset.slot = String(position.slot_number);
+  down.disabled = position.slot_number >= boardPositionCount;
   const apply = createAdminActionButton("Apply position", "move-to", "secondary-copy");
   apply.dataset.planKey = position.plan_key;
   controls.append(up, down, centerSelect, slotSelect, apply);
@@ -3095,7 +3119,7 @@ function renderAdminCenterSummary() {
       giftsMetric.append(giftsLabel, giftsCount);
       const progressMetric = document.createElement("div");
       const progressLabel = document.createElement("span");
-      progressLabel.textContent = t("{count}/10 positions filled", { count: center.entriesThisCycle });
+      progressLabel.textContent = `${t("Cycle {number}", { number: center.cycleNumber })} · ${t("{count}/10 validated donors", { count: center.validatedDonors })}`;
       const progressTrack = document.createElement("div");
       progressTrack.className = "admin-center-progress";
       progressTrack.setAttribute("role", "progressbar");
@@ -3106,7 +3130,15 @@ function renderAdminCenterSummary() {
       progressBar.style.width = `${Math.round((center.entriesThisCycle / boardPositionCount) * 100)}%`;
       progressTrack.append(progressBar);
       progressMetric.append(progressLabel, progressTrack);
-      metrics.append(giftsMetric, progressMetric);
+      const nextMetric = document.createElement("div");
+      const nextLabel = document.createElement("span");
+      nextLabel.textContent = t("Next eligible beneficiary");
+      const nextValue = document.createElement("strong");
+      nextValue.textContent = center.cycleStatus === "awaiting_beneficiary"
+        ? t("Awaiting beneficiary")
+        : (center.nextEligibleBeneficiary ? `@${center.nextEligibleBeneficiary}` : t("Pending"));
+      nextMetric.append(nextLabel, nextValue);
+      metrics.append(giftsMetric, progressMetric, nextMetric);
 
       const positionsHeading = document.createElement("h5");
       positionsHeading.textContent = t("10 Gift Positions");
@@ -3279,9 +3311,6 @@ async function runAdminUserAction(card, button, task, successMessage) {
   }
 }
 
-function adminMovePositionToCenterSlot(position) {
-  return { center: Math.floor((position - 1) / boardPositionCount) + 1, slot: ((position - 1) % boardPositionCount) + 1 };
-}
 
 document.querySelector("#admin-platform-members").addEventListener("click", async event => {
   const button = event.target.closest("[data-user-action]");
@@ -3398,14 +3427,16 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
     const planKey = button.dataset.planKey;
     let target;
     if (action === "move-up" || action === "move-down") {
-      target = adminMovePositionToCenterSlot(Number(button.dataset.position) + (action === "move-up" ? -1 : 1));
+      // Centers are independent: "up/down" only changes the slot inside the same center.
+      target = { center: Number(button.dataset.center), slot: Number(button.dataset.slot) + (action === "move-up" ? -1 : 1) };
     } else {
       const row = button.closest(".admin-user-position");
       target = {
         center: Number(row.querySelector("[data-move-center]").value),
         slot: Number(row.querySelector("[data-move-slot]").value)
       };
-      if ((target.center - 1) * boardPositionCount + target.slot === Number(row.querySelector('[data-user-action="move-up"]').dataset.position)) {
+      const currentSpot = row.querySelector('[data-user-action="move-up"]').dataset;
+      if (target.center === Number(currentSpot.center) && target.slot === Number(currentSpot.slot)) {
         status.textContent = t("The member is already in that position.");
         return;
       }

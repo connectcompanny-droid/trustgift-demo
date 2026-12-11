@@ -1004,3 +1004,7 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
   .admin-identity .admin-identity-badge { margin-left: 0; }
   .admin-chart-card { padding: 12px; }
 }
+
+/* Parallel centers: beneficiary seat apart from the 10 donor positions */
+.fifo-rule-note { margin: 4px 0 10px; color: #a8a2b6; font-size: 12.5px; line-height: 1.45; }
+.parallel-center-meta { display: grid; gap: 2px; }
