@@ -2042,6 +2042,7 @@ async function loadLeaderboard() {
   renderLeaderboard(data ?? []);
 }
 
+let supportContactsCache = new Map();
 function renderSupportThreadList(threads) {
   const list = document.querySelector("#support-thread-list");
   list.replaceChildren();
@@ -2089,6 +2090,9 @@ async function loadAdminThread(thread) {
   selectedAdminThreadStatus = thread.status;
   const memberName = supportProfilesCache.get(thread.user_id);
   document.querySelector("#admin-thread-title").textContent = memberName ? `@${memberName}` : `Member ${thread.user_id}`;
+  document.querySelector("#admin-thread-whatsapp").replaceChildren(
+    createWhatsAppContactControl(memberContactRecord(supportContactsCache, thread.user_id), memberName ? `@${memberName}` : t("Member"))
+  );
   document.querySelector("#admin-support-reply").disabled = thread.status === "closed";
   document.querySelector("#send-support-reply").disabled = thread.status === "closed";
   document.querySelector("#close-support-thread").disabled = thread.status === "closed";
@@ -2123,6 +2127,7 @@ async function loadSupportInbox() {
       .in("id", userIds);
     (profiles ?? []).forEach(profile => supportProfilesCache.set(profile.id, profile.username));
   }
+  supportContactsCache = await loadContactsByUser(userIds);
   supportThreadsCache = (threads ?? []).sort((first, second) => {
     if ((first.status === "closed") !== (second.status === "closed")) return first.status === "closed" ? 1 : -1;
     return new Date(second.updated_at).getTime() - new Date(first.updated_at).getTime();
@@ -2235,6 +2240,31 @@ async function loadAdminSupportSummary() {
     count.textContent = "—";
     status.textContent = `Could not load support requests: ${authErrorMessage(error)}`;
   }
+}
+
+// userId -> { whatsapp_country_code, whatsapp_number } (readable by administrators and support agents).
+async function loadContactsByUser(userIds) {
+  const contacts = new Map();
+  const ids = [...new Set(userIds.filter(Boolean))];
+  for (let index = 0; index < ids.length; index += 200) {
+    const { data, error } = await supabaseClient
+      .from("profile_contacts")
+      .select("user_id, whatsapp_country_code, whatsapp_number")
+      .in("user_id", ids.slice(index, index + 200));
+    if (error) {
+      console.warn("Could not load member contact details.", error);
+      return contacts;
+    }
+    (data ?? []).forEach(row => contacts.set(row.user_id, {
+      whatsapp_country_code: row.whatsapp_country_code,
+      whatsapp_number: row.whatsapp_number
+    }));
+  }
+  return contacts;
+}
+
+function memberContactRecord(contacts, userId) {
+  return contacts.get(userId) ?? { whatsapp_country_code: null, whatsapp_number: null };
 }
 
 function createWhatsAppContactControl(request, displayName, presetMessage = "") {
@@ -2913,6 +2943,7 @@ async function loadAdminPlanActivity() {
       if (profilesError) throw profilesError;
       (profiles ?? []).forEach(profile => profilesById.set(profile.id, profile));
     }
+    const contactsById = userIds.length ? await loadContactsByUser(userIds) : new Map();
 
     const fileUrls = new Map();
     let failedFileLinks = 0;
@@ -2983,7 +3014,9 @@ async function loadAdminPlanActivity() {
         .filter(Boolean)
         .join(" · ") || group.userId.slice(0, 8);
       member.append(name, details);
-      memberCell.append(member);
+      memberCell.append(member, createWhatsAppContactControl(
+        memberContactRecord(contactsById, group.userId), name.textContent
+      ));
 
       const planCell = document.createElement("td");
       planCell.textContent = levels.find(level => level.key === group.planKey)?.name ?? group.planKey;
