@@ -845,6 +845,8 @@ const pageViews = {
   support: document.querySelector("#support-view"),
   "support-admin": document.querySelector("#support-admin-view"),
   "admin-tools": document.querySelector("#admin-tools-view"),
+  payments: document.querySelector("#payments-view"),
+  security: document.querySelector("#security-view"),
   profile: document.querySelector("#profile-view"),
   join: joinView,
   signin: signinView,
@@ -853,7 +855,7 @@ const pageViews = {
   terms: document.querySelector("#terms-view"),
   privacy: document.querySelector("#privacy-view")
 };
-const publicRoutes = new Set(["join", "signin", "password-recovery", "password-reset", "terms", "privacy"]);
+const publicRoutes = new Set(["payments", "security", "leaderboard", "join", "signin", "password-recovery", "password-reset", "terms", "privacy"]);
 const toast = document.querySelector(".toast");
 const referralCodeInput = document.querySelector('[name="referralCode"]');
 const referralFromUrl = new URLSearchParams(location.search).get("ref");
@@ -941,6 +943,11 @@ function renderRoute() {
   body.classList.toggle("trustgift-admin", isTrustGiftAdmin());
   document.querySelector("#support-admin-link").hidden = !canManageSupportInbox();
   document.querySelector("#admin-tools-link").hidden = !isTrustGiftAdmin();
+  // Exactly one base menu per auth state, plus the admin menu only for administrators.
+  document.querySelector("#nav-menu-public").hidden = Boolean(currentUser);
+  document.querySelector("#nav-menu-member").hidden = !currentUser;
+  document.querySelector("#nav-menu-admin").hidden = !(currentUser && isTrustGiftAdmin());
+  if (!(currentUser && isTrustGiftAdmin())) document.querySelector("#admin-menu").open = false;
   document.querySelector("#support-invite-notice").hidden = !(isJoin && pendingSupportInviteToken);
   const titles = {
     home: "TrustGift",
@@ -952,6 +959,8 @@ function renderRoute() {
     "support-admin": "Support inbox — TrustGift",
     profile: "My profile — TrustGift",
     "admin-tools": "Administrator — TrustGift",
+    payments: "Payments — TrustGift",
+    security: "Security — TrustGift",
     join: "Join TrustGift",
     signin: "Sign in — TrustGift",
     "password-recovery": "Reset your password — TrustGift",
@@ -961,8 +970,10 @@ function renderRoute() {
   };
   document.title = t(titles[route]);
   document.querySelectorAll(".main-nav a[href^='#']").forEach(link => {
-    link.classList.toggle("active", link.getAttribute("href") === `#${route}`);
+    const isAdminShortcut = link.dataset.adminTabLink !== undefined;
+    link.classList.toggle("active", !isAdminShortcut && link.getAttribute("href") === `#${route}`);
   });
+  document.querySelector("#admin-menu").classList.toggle("active", route === "admin-tools" || route === "support-admin");
   document.querySelector(".main-nav").classList.remove("open");
   document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
   if (!isSectionAnchor) window.scrollTo(0, 0);
@@ -3058,6 +3069,31 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
       });
       if (error) throw error;
     }, t("{user} moved to CENTER {center}, position {slot}.", { user: label, center: target.center, slot: target.slot }));
+  }
+});
+
+const adminMenu = document.querySelector("#admin-menu");
+adminMenu.addEventListener("click", event => {
+  const link = event.target.closest("a[href^='#']");
+  if (!link || !isTrustGiftAdmin()) return;
+  const tabName = link.dataset.adminTabLink;
+  if (tabName) {
+    activateAdminTab(tabName);
+    const scrollTarget = link.dataset.scrollTo;
+    // renderRoute scrolls to the top on hash changes, so scroll afterwards.
+    setTimeout(() => {
+      if (scrollTarget) document.getElementById(scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  }
+  adminMenu.open = false;
+});
+document.addEventListener("click", event => {
+  if (adminMenu.open && !adminMenu.contains(event.target)) adminMenu.open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && adminMenu.open) {
+    adminMenu.open = false;
+    adminMenu.querySelector("summary").focus();
   }
 });
 
