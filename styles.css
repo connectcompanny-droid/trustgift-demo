@@ -1008,3 +1008,8 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 /* Parallel centers: beneficiary seat apart from the 10 donor positions */
 .fifo-rule-note { margin: 4px 0 10px; color: #a8a2b6; font-size: 12.5px; line-height: 1.45; }
 .parallel-center-meta { display: grid; gap: 2px; }
+
+.invite-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; padding: 12px 18px; border-bottom: 1px solid #b91c1c; color: #fff; background: #5b1414; font-weight: 700; }
+.invite-banner[hidden] { display: none !important; }
+.invite-banner span { flex: 1 1 260px; }
+.invite-banner .button { min-height: 36px; padding: 6px 14px; font-size: 12px; }

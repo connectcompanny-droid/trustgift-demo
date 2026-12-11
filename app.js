@@ -1460,11 +1460,29 @@ async function redeemSupportInvitation() {
       showToast(t("Support access activated."));
     }
     await loadActiveRouteData();
+    showSupportInviteBanner("");
   } catch (error) {
     console.error("Could not redeem the support invitation.", error);
-    showToast(t("Could not activate support access: {error}", { error: authErrorMessage(error) }));
+    // Allow a retry (button or next session load) and keep the error on screen until it is read.
+    supportInviteAttemptedFor = null;
+    showSupportInviteBanner(t("Could not activate support access: {error}", { error: authErrorMessage(error) }));
   }
 }
+
+function showSupportInviteBanner(message) {
+  const banner = document.querySelector("#support-invite-banner");
+  banner.hidden = !message;
+  banner.querySelector("[data-invite-message]").textContent = message;
+}
+
+document.querySelector("#support-invite-banner").addEventListener("click", event => {
+  if (event.target.closest("[data-invite-retry]")) {
+    showSupportInviteBanner("");
+    redeemSupportInvitation();
+  } else if (event.target.closest("[data-invite-dismiss]")) {
+    showSupportInviteBanner("");
+  }
+});
 
 async function initializeSupabase() {
   const config = window.TRUSTGIFT_SUPABASE_CONFIG;
