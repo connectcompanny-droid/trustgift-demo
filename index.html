@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=21">
+    <link rel="stylesheet" href="styles.css?v=22">
   </head>
   <body>
     <header class="site-header">
@@ -399,15 +399,20 @@
               <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
             </section>
             <section class="surface-card admin-invitations">
-              <div class="profile-section-title"><h2>Support invitations</h2><p>Only the project owner can grant administrator access. This panel creates support-agent invitations only.</p></div>
+              <div class="profile-section-title"><h2>Staff invitations</h2><p>Invite a person as a Support agent or as an Administrator. Administrator access gives full control of members, boards and invitations; only invite people you trust.</p></div>
               <form id="support-invitation-form">
+                <label for="support-invitation-role">Access to grant</label>
+                <select id="support-invitation-role" name="role" class="admin-invite-role">
+                  <option value="support">Support agent (inbox only)</option>
+                  <option value="admin">Administrator (full admin area)</option>
+                </select>
                 <label for="support-invitation-email">Staff e-mail address</label>
                 <div class="admin-invite-row">
                   <input id="support-invitation-email" name="email" type="email" autocomplete="email" placeholder="agent@example.com" required>
                   <button class="button" type="submit">Create invitation link</button>
                 </div>
               </form>
-              <p class="field-hint">The invited person completes the regular sign-up, accepts the terms, and confirms this e-mail. The link expires in 7 days; send it to them yourself.</p>
+              <p class="field-hint">The invited person completes the regular sign-up (or signs in), accepts the terms, and confirms this e-mail. The selected access appears in their account right after. The link expires in 7 days; send it to them yourself.</p>
               <p class="auth-status" id="support-invitation-status" role="status"></p>
               <div class="admin-invite-result" id="support-invitation-result" hidden>
                 <a id="support-invitation-link" href="#" target="_blank" rel="noopener noreferrer"></a>
@@ -415,7 +420,7 @@
               </div>
             </section>
             <section class="surface-card admin-invitations">
-              <div class="profile-section-title"><h2>Support access</h2><p>Revoke pending invitations or remove an agent's access. Administrator access cannot be changed here.</p></div>
+              <div class="profile-section-title"><h2>Staff access</h2><p>Revoke pending invitations or remove a staff member's access. You cannot remove your own access.</p></div>
               <button class="button" id="refresh-support-access" type="button">Refresh access list</button>
               <p class="auth-status" id="support-access-status" role="status"></p>
               <div class="support-access-columns">
@@ -432,7 +437,7 @@
           <div class="page-title"><span class="page-icon">₿</span><div><h1>Payments</h1><p>How entries and receiving methods work</p></div></div>
           <section class="surface-card legal-copy">
             <h2>Receiving method</h2>
-            <p>Crypto is the only available receiving method. Select USDT or USDC for later setup.</p>
+            <p>USDT on the BNB Smart Chain (BEP-20) network is the only receiving method.</p>
             <h2>Entries and proofs</h2>
             <p>Board entry requests and supporting proofs are reviewed by platform administration. Only configured and approved payment preferences may be used when settlement providers are enabled.</p>
             <p>Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
@@ -485,13 +490,13 @@
           </form>
 
           <section class="surface-card profile-section">
-            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>Crypto is the only available receiving method.</p></div>
+            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>USDT on the BNB Smart Chain (BEP-20) network is the only receiving method.</p></div>
             <div class="profile-method-list" id="profile-method-list"><p class="profile-empty">No payment methods added.</p></div>
             <div class="payment-box profile-payment-box">
               <div class="payment-tabs profile-payment-tabs" role="tablist" aria-label="Add crypto method">
                 <button type="button" class="payment-tab profile-payment-tab active" data-profile-method="Crypto">₿&nbsp; Crypto</button>
               </div>
-              <div class="payment-options" id="profile-payment-options"><p>1. Choose the crypto</p><button class="choice selected" type="button">Tether (USDT)</button><button class="choice" type="button">USD Coin (USDC)</button></div>
+              <div class="payment-options" id="profile-payment-options"><p>1. Choose the crypto</p><button class="choice selected" type="button" aria-pressed="true">Tether (USDT)</button></div>
               <div class="profile-payment-actions"><button class="button add-method" id="add-profile-method" type="button">＋&nbsp; Add</button></div>
             </div>
             <p class="field-hint">Crypto preferences remain pending until a provider is configured. Do not enter wallet addresses or payment credentials here.</p>
@@ -518,8 +523,8 @@
             <p>« Together, we achieve more »</p>
           </div>
           <div class="support-invite-notice" id="support-invite-notice" hidden>
-            <strong>Support staff invitation</strong>
-            <p>Use the invited e-mail address. Your Support access is activated after account creation and e-mail confirmation.</p>
+            <strong>Staff invitation</strong>
+            <p>Use the invited e-mail address. Your Support or Administrator access is activated after account creation and e-mail confirmation.</p>
           </div>
           <div class="field-row">
             <label>First name<input name="firstName" autocomplete="given-name" placeholder="John" required></label>
@@ -542,25 +547,19 @@
           <p class="field-hint">Contact details remain private to you and authorized Support agents.</p>
           <hr>
           <h2 class="subheading">How you receive gifts</h2>
-          <p class="section-copy">Crypto is the only available receiving method. Select USDT or USDC for later setup.</p>
+          <p class="section-copy">USDT on the BNB Smart Chain (BEP-20) network is the only receiving method.</p>
           <div class="payment-box" id="payments">
             <div class="payment-tabs" role="tablist" aria-label="Crypto method">
               <button type="button" class="payment-tab active" data-method="Crypto">₿&nbsp; Crypto</button>
             </div>
             <div class="payment-options" id="payment-options">
-              <p>1. Choose the crypto</p>
-              <button class="choice selected" type="button">Tether (USDT)</button>
-              <button class="choice" type="button">USD Coin (USDC)</button>
+              <p>1. Receiving currency</p>
+              <button class="choice selected" type="button" aria-pressed="true">Tether (USDT)</button>
             </div>
             <div class="crypto-fields" id="crypto-fields">
-              <label>2. Choose the network
-                <select id="payment-network" autocomplete="off">
-                  <option value="tron">Tron (TRC-20)</option>
-                  <option value="ethereum">Ethereum (ERC-20)</option>
+              <label>2. Network
+                <select id="payment-network" autocomplete="off" disabled>
                   <option value="bnb" selected>BNB Smart Chain (BEP-20)</option>
-                  <option value="polygon">Polygon (PoS)</option>
-                  <option value="arbitrum">Arbitrum One</option>
-                  <option value="solana">Solana (SPL)</option>
                 </select>
               </label>
               <p class="network-warning" id="network-warning" role="note"></p>
@@ -669,8 +668,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=22"></script>
+    <script src="translations.js?v=23"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=31"></script>
+    <script src="app.js?v=32"></script>
   </body>
 </html>

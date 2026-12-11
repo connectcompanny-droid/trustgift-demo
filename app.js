@@ -1408,9 +1408,18 @@ async function redeemSupportInvitation() {
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("support_invite");
     window.history.replaceState(null, "", cleanUrl.toString());
+    // The refreshed token carries the new role, so the admin / support menus appear right away.
     renderRoute();
-    if (isSupportAgent()) location.hash = "#support-admin";
-    showToast(t("Support access activated."));
+    if (isTrustGiftAdmin()) {
+      location.hash = "#admin-tools";
+      showToast(t("Administrator access activated."));
+    } else if (isSupportAgent()) {
+      location.hash = "#support-admin";
+      showToast(t("Support access activated."));
+    } else {
+      showToast(t("Support access activated."));
+    }
+    await loadActiveRouteData();
   } catch (error) {
     console.error("Could not redeem the support invitation.", error);
     showToast(t("Could not activate support access: {error}", { error: authErrorMessage(error) }));
@@ -2403,9 +2412,12 @@ function createAdminMemberPosition(member, position) {
     option.selected = slot === position.slot_number;
     slotSelect.add(option);
   }
+  const down = createAdminActionButton("Move down 1", "move-down", "secondary-copy");
+  down.dataset.planKey = position.plan_key;
+  down.dataset.position = String(position.position);
   const apply = createAdminActionButton("Apply position", "move-to", "secondary-copy");
   apply.dataset.planKey = position.plan_key;
-  controls.append(up, centerSelect, slotSelect, apply);
+  controls.append(up, down, centerSelect, slotSelect, apply);
   item.append(controls);
   return item;
 }
@@ -2535,6 +2547,13 @@ function createAdminMemberCard(member) {
   if (nextPlan) promote.textContent = t("Promote to {plan}", { plan: nextPlan.name });
   promote.dataset.nextPlan = member.next_plan_key || "";
   promote.disabled = !nextPlan || member.is_blocked;
+  const highestIndex = levels.findIndex(level => level.key === member.highest_plan_key);
+  const lowerPlan = highestIndex > 0 ? levels[highestIndex - 1] : null;
+  const demote = createAdminActionButton("Demote plan", "demote", "admin-user-demote");
+  if (lowerPlan) demote.textContent = t("Demote to {plan}", { plan: lowerPlan.name });
+  demote.dataset.fromPlan = highestIndex >= 0 ? levels[highestIndex].name : "";
+  demote.dataset.toPlan = lowerPlan?.name ?? "";
+  demote.disabled = !lowerPlan;
   const block = createAdminActionButton(member.is_blocked ? "Unblock user" : "Block user", member.is_blocked ? "unblock" : "block");
   const remove = createAdminActionButton("Delete user", "delete", "admin-user-delete");
   if (member.is_protected) {
@@ -2543,7 +2562,7 @@ function createAdminMemberCard(member) {
       button.title = t("Administrator accounts and your own account cannot be blocked or deleted.");
     });
   }
-  actions.append(promote, block, remove);
+  actions.append(promote, demote, block, remove);
   side.append(attachment, actions);
 
   card.append(heading, plans, side);
@@ -3283,11 +3302,23 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
       });
       if (error) throw error;
     }, t("{user} was promoted to {plan}.", { user: label, plan: nextPlan.name }));
-  } else if (action === "move-up" || action === "move-to") {
+  } else if (action === "demote") {
+    const { fromPlan, toPlan } = button.dataset;
+    if (!toPlan) return;
+    if (!window.confirm(t("Demote {user} from {from} to {to}? Their position in {from} is removed and the entry is revoked; the rest of the queue moves up.", { user: label, from: fromPlan, to: toPlan }))) return;
+    const demoteReason = window.prompt(t("Reason for demoting (optional):"), "");
+    if (demoteReason === null) return;
+    await runAdminUserAction(card, button, async () => {
+      const { error } = await supabaseClient.rpc("admin_demote_user_plan", {
+        p_user_id: userId, p_reason: demoteReason.trim() || null
+      });
+      if (error) throw error;
+    }, t("{user} was demoted to {plan}.", { user: label, plan: toPlan }));
+  } else if (action === "move-up" || action === "move-down" || action === "move-to") {
     const planKey = button.dataset.planKey;
     let target;
-    if (action === "move-up") {
-      target = adminMovePositionToCenterSlot(Number(button.dataset.position) - 1);
+    if (action === "move-up" || action === "move-down") {
+      target = adminMovePositionToCenterSlot(Number(button.dataset.position) + (action === "move-up" ? -1 : 1));
     } else {
       const row = button.closest(".admin-user-position");
       target = {
@@ -3428,9 +3459,39 @@ function renderSupportAccess(data) {
   agentList.replaceChildren();
   invitationList.replaceChildren();
 
-  if (!data.agents.length) {
+  const admins = Array.isArray(data.admins) ? data.admins : [];
+  if (!data.agents.length && !admins.length) {
     agentList.textContent = t("No support agents.");
   }
+  admins.forEach(admin => {
+    const row = document.createElement("div");
+    row.className = "support-access-row";
+    const label = document.createElement("span");
+    label.textContent = `${admin.email || admin.userId} · ${t("Administrator")}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button";
+    remove.textContent = t("Remove");
+    if (admin.userId === currentUser?.id) {
+      remove.disabled = true;
+      remove.title = t("You cannot remove your own access.");
+    }
+    remove.addEventListener("click", async () => {
+      if (!window.confirm(t("Remove administrator access for {email}?", { email: admin.email || admin.userId }))) return;
+      remove.disabled = true;
+      try {
+        await invokeSupportAdminAction({ action: "remove_admin", userId: admin.userId });
+        await loadSupportAccess();
+      } catch (error) {
+        console.error("Could not remove administrator access.", error);
+        document.querySelector("#support-access-status").textContent =
+          t("Could not remove administrator access: {error}", { error: authErrorMessage(error) });
+        remove.disabled = false;
+      }
+    });
+    row.append(label, remove);
+    agentList.append(row);
+  });
   data.agents.forEach(agent => {
     const row = document.createElement("div");
     row.className = "support-access-row";
@@ -3466,7 +3527,7 @@ function renderSupportAccess(data) {
     const expires = new Date(invitation.expires_at).toLocaleString(
       window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
     );
-    details.textContent = `${invitation.email} · ${t(invitation.status)} · ${expires}`;
+    details.textContent = `${invitation.email} · ${t(invitation.role === "admin" ? "Administrator" : "Support agent")} · ${t(invitation.status)} · ${expires}`;
     row.append(details);
     if (invitation.status === "pending") {
       const revoke = document.createElement("button");
@@ -3534,7 +3595,8 @@ supportInvitationForm.addEventListener("submit", async event => {
   try {
     const data = await invokeSupportAdminAction({
       action: "create",
-      email: String(new FormData(supportInvitationForm).get("email")).trim()
+      email: String(new FormData(supportInvitationForm).get("email")).trim(),
+      role: String(new FormData(supportInvitationForm).get("role")) === "admin" ? "admin" : "support"
     });
     if (typeof data?.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.token)) {
       throw new Error("The invitation service returned an invalid link.");

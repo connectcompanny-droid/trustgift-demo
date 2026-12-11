@@ -12,6 +12,7 @@ type InvitationPayload = {
   token?: unknown;
   invitationId?: unknown;
   userId?: unknown;
+  role?: unknown;
 };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,6 +65,20 @@ function isAdmin(user: { app_metadata?: Record<string, unknown> }): boolean {
   return user.app_metadata?.trustgift_admin === true;
 }
 
+async function writeAudit(
+  client: ReturnType<typeof createClient>,
+  entry: { adminId: string; action: string; targetUserId?: string | null; targetUsername?: string | null; details?: Record<string, unknown> }
+) {
+  const { error } = await client.from("admin_audit_log").insert({
+    admin_id: entry.adminId,
+    action: entry.action,
+    target_user_id: entry.targetUserId ?? null,
+    target_username: entry.targetUsername ?? null,
+    details: entry.details ?? {}
+  });
+  if (error) console.error("Could not write the admin audit log.", error.message);
+}
+
 Deno.serve(async request => {
   const origin = request.headers.get("origin");
 
@@ -108,8 +123,9 @@ Deno.serve(async request => {
 
   if (payload.action === "create") {
     if (!isAdmin(userData.user)) {
-      return jsonResponse({ error: "Only a TrustGift administrator can create support invitations." }, 403, origin);
+      return jsonResponse({ error: "Only a TrustGift administrator can create staff invitations." }, 403, origin);
     }
+    const role = payload.role === "admin" ? "admin" : "support";
 
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
     if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
@@ -135,14 +151,20 @@ Deno.serve(async request => {
         email,
         token_hash: tokenHash,
         invited_by: userData.user.id,
-        expires_at: expiresAt
+        expires_at: expiresAt,
+        role
       });
     if (insertError) {
       console.error("Could not store a support invitation.", insertError.message);
       return jsonResponse({ error: "Could not create the support invitation. Check the invitation migration." }, 500, origin);
     }
 
-    return jsonResponse({ token: rawToken, expiresAt }, 201, origin);
+    if (role === "admin") {
+      await writeAudit(serviceClient, {
+        adminId: userData.user.id, action: "invite_admin", details: { email }
+      });
+    }
+    return jsonResponse({ token: rawToken, expiresAt, role }, 201, origin);
   }
 
   if (payload.action === "list") {
@@ -152,7 +174,7 @@ Deno.serve(async request => {
 
     const { data: invitations, error: invitationsError } = await serviceClient
       .from("support_agent_invitations")
-      .select("id, email, status, expires_at, created_at")
+      .select("id, email, status, role, expires_at, created_at")
       .order("created_at", { ascending: false })
       .limit(100);
     if (invitationsError) {
@@ -170,6 +192,7 @@ Deno.serve(async request => {
     }
 
     const emailsById = new Map<string, string>();
+    const adminAccounts: { userId: string; email: string }[] = [];
     for (let page = 1; ; page += 1) {
       const { data: users, error: usersError } = await serviceClient.auth.admin.listUsers({
         page,
@@ -179,12 +202,16 @@ Deno.serve(async request => {
         console.error("Could not load support agent accounts.", usersError.message);
         return jsonResponse({ error: "Could not load support agent accounts." }, 500, origin);
       }
-      users.users.forEach(agentUser => emailsById.set(agentUser.id, agentUser.email ?? ""));
+      users.users.forEach(agentUser => {
+        emailsById.set(agentUser.id, agentUser.email ?? "");
+        if (isAdmin(agentUser)) adminAccounts.push({ userId: agentUser.id, email: agentUser.email ?? "" });
+      });
       if (users.users.length < 1000) break;
     }
 
     return jsonResponse({
       invitations: invitations ?? [],
+      admins: adminAccounts,
       agents: (agents ?? []).map(agent => ({
         userId: agent.user_id,
         email: emailsById.get(agent.user_id) ?? ""
@@ -257,6 +284,37 @@ Deno.serve(async request => {
     return jsonResponse({ ok: true }, 200, origin);
   }
 
+  if (payload.action === "remove_admin") {
+    if (!isAdmin(userData.user)) {
+      return jsonResponse({ error: "Only a TrustGift administrator can manage administrator access." }, 403, origin);
+    }
+    const userId = typeof payload.userId === "string" ? payload.userId.trim() : "";
+    if (!UUID_REGEX.test(userId)) {
+      return jsonResponse({ error: "Choose a valid administrator." }, 400, origin);
+    }
+    if (userId === userData.user.id) {
+      return jsonResponse({ error: "You cannot remove your own administrator access." }, 400, origin);
+    }
+    const { data: targetData, error: targetError } = await serviceClient.auth.admin.getUserById(userId);
+    if (targetError || !targetData.user || !isAdmin(targetData.user)) {
+      return jsonResponse({ error: "Could not find that administrator." }, 404, origin);
+    }
+    const appMetadata = { ...targetData.user.app_metadata };
+    delete appMetadata.trustgift_admin;
+    const { error: metadataError } = await serviceClient.auth.admin.updateUserById(userId, {
+      app_metadata: appMetadata
+    });
+    if (metadataError) {
+      console.error("Could not remove administrator access.", metadataError.message);
+      return jsonResponse({ error: "Could not remove administrator access." }, 500, origin);
+    }
+    await writeAudit(serviceClient, {
+      adminId: userData.user.id, action: "remove_admin", targetUserId: userId,
+      details: { email: targetData.user.email ?? null }
+    });
+    return jsonResponse({ ok: true }, 200, origin);
+  }
+
   if (payload.action === "redeem") {
     const rawToken = typeof payload.token === "string" ? payload.token.trim() : "";
     if (!TOKEN_REGEX.test(rawToken)) {
@@ -271,7 +329,7 @@ Deno.serve(async request => {
     const tokenHash = await hashToken(rawToken);
     const { data: invitation, error: invitationError } = await serviceClient
       .from("support_agent_invitations")
-      .select("id, email, status, expires_at, accepted_by")
+      .select("id, email, status, role, expires_at, accepted_by")
       .eq("token_hash", tokenHash)
       .maybeSingle();
     if (invitationError) {
@@ -327,13 +385,24 @@ Deno.serve(async request => {
       return jsonResponse({ error: "Could not activate Support access. Ask an administrator to create a new invitation." }, 500, origin);
     }
 
-    const appMetadata = { ...latestUserData.user.app_metadata, support_agent: true };
+    const grantsAdmin = invitation.role === "admin";
+    const appMetadata = grantsAdmin
+      ? { ...latestUserData.user.app_metadata, trustgift_admin: true }
+      : { ...latestUserData.user.app_metadata, support_agent: true };
     const { error: roleError } = await serviceClient.auth.admin.updateUserById(user.id, {
       app_metadata: appMetadata
     });
     if (roleError) {
       console.error("Could not grant the support-agent role.", roleError.message);
       return jsonResponse({ error: "The invitation was accepted, but Support access could not be activated. Ask an administrator to create a new invitation." }, 500, origin);
+    }
+
+    if (grantsAdmin) {
+      await writeAudit(serviceClient, {
+        adminId: user.id, action: "grant_admin", targetUserId: user.id,
+        details: { email: user.email ?? null, invitation_id: invitation.id }
+      });
+      return jsonResponse({ ok: true, role: "admin", administrator: true }, 200, origin);
     }
 
     const { error: accessError } = await serviceClient
@@ -344,7 +413,7 @@ Deno.serve(async request => {
       return jsonResponse({ error: "The invitation was accepted, but Support access could not be activated. Ask an administrator to create a new invitation." }, 500, origin);
     }
 
-    return jsonResponse({ ok: true, supportAgent: true }, 200, origin);
+    return jsonResponse({ ok: true, role: "support", supportAgent: true }, 200, origin);
   }
 
   return jsonResponse({ error: "Choose a valid support invitation action." }, 400, origin);

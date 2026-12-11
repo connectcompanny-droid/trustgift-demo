@@ -904,3 +904,7 @@ body:not(.view-dashboard) .site-footer { margin-top: 0; }
 @media (min-width: 480px) {
   .plan-proof-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.admin-invite-role { width: 100%; min-height: 44px; margin: 0 0 12px; padding: 9px 11px; border: 1px solid #2a2b2f; border-radius: 12px; color: #eef0f3; background: #08090b; font: inherit; }
+.admin-user-actions .admin-user-demote { border-color: #80622d; color: #ffe0a0; background: #2a2111; }
+#payment-network:disabled { opacity: 1; color: #eef0f3; cursor: default; }
