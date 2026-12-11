@@ -93,7 +93,43 @@ function buildPublicAppUrl(searchParams = {}, hash = "") {
   return targetUrl;
 }
 
+// Plan proof drafts live outside the DOM so re-renders (session refresh when returning
+// from the Android camera, language change, board reload) never lose the selected photo.
+const planProofDrafts = {};
+const maxProofBytes = 8 * 1024 * 1024;
+let planProofPickerActive = false;
+let planProofRenderPending = false;
+let planProofPickerTimer = null;
+
+function getPlanProofDraft(index) {
+  if (!planProofDrafts[index]) {
+    planProofDrafts[index] = {
+      blob: null, name: "", mime: "", size: 0, objectUrl: "", dataUrl: "",
+      address: "", status: "", statusKind: "", busy: false
+    };
+  }
+  return planProofDrafts[index];
+}
+
+function releasePlanProofFile(draft) {
+  if (draft.objectUrl) URL.revokeObjectURL(draft.objectUrl);
+  draft.blob = null;
+  draft.name = "";
+  draft.mime = "";
+  draft.size = 0;
+  draft.objectUrl = "";
+  draft.dataUrl = "";
+}
+
+function clearAllPlanProofDrafts() {
+  Object.keys(planProofDrafts).forEach(key => {
+    releasePlanProofFile(planProofDrafts[key]);
+    delete planProofDrafts[key];
+  });
+}
+
 function resetLocalBoardsState() {
+  clearAllPlanProofDrafts();
   boardState.unlockedThrough = 0;
   boardState.activeBoardIndex = null;
   boardState.tables = levels.map(() => createEmptyTable());
@@ -553,7 +589,7 @@ function renderFifoQueueSection(center) {
   </section>`;
 }
 
-function renderTables() {
+function renderTablesNow() {
   if (boardState.activeBoardIndex !== null) {
     renderBoard(boardState.activeBoardIndex);
     renderDashboardSummary();
@@ -608,6 +644,41 @@ function renderTables() {
   renderDashboardSummary();
 }
 
+function renderTables() {
+  // Do not rebuild the board card while the camera / file picker is open: Android would
+  // deliver the chosen file to an input that no longer exists.
+  if (planProofPickerActive && boardState.activeBoardIndex !== null) {
+    planProofRenderPending = true;
+    return;
+  }
+  planProofRenderPending = false;
+  renderTablesNow();
+}
+
+function beginPlanProofPicker() {
+  planProofPickerActive = true;
+  clearTimeout(planProofPickerTimer);
+  planProofPickerTimer = setTimeout(endPlanProofPicker, 120000);
+}
+
+function endPlanProofPicker() {
+  clearTimeout(planProofPickerTimer);
+  planProofPickerActive = false;
+  if (planProofRenderPending) renderTables();
+}
+
+// Android never fires a "cancel" event; when the page regains focus, give the picker result
+// a few seconds to arrive and then allow deferred renders again.
+function schedulePlanProofPickerEnd() {
+  if (!planProofPickerActive) return;
+  clearTimeout(planProofPickerTimer);
+  planProofPickerTimer = setTimeout(endPlanProofPicker, 10000);
+}
+window.addEventListener("focus", schedulePlanProofPickerEnd);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") schedulePlanProofPickerEnd();
+});
+
 function renderPlanAttachment(index) {
   return `<div class="plan-proof-card">
     <div class="plan-payment-address" role="group" aria-label="${t("Payment address")}">
@@ -626,13 +697,19 @@ function renderPlanAttachment(index) {
       <input id="plan-usdt-address-${index}" data-plan-usdt-address type="text" minlength="42" maxlength="42" pattern="0x[A-Fa-f0-9]{40}" autocomplete="off" spellcheck="false" required aria-describedby="plan-usdt-address-hint-${index}">
     </label>
     <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint">${t("Enter the wallet address where you receive USDT on BNB Smart Chain (BEP-20). It must start with 0x and contain 40 hexadecimal characters.")}</small>
-    <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-file-${index}">${t("Add a file")}
-      <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
-    </label>
+    <div class="plan-proof-actions">
+      <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-camera-${index}">📷&nbsp; ${t("Take photo")}
+        <input id="plan-proof-camera-${index}" data-plan-proof-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+      </label>
+      <label class="button plan-proof-select secondary-copy" data-plan-proof-selector for="plan-proof-file-${index}">▤&nbsp; ${t("Choose image or PDF")}
+        <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.jpg,.jpeg,.png,.gif,.webp,.pdf">
+      </label>
+    </div>
     <small data-plan-proof-name>${t("No file selected.")}</small>
     <a class="plan-proof-preview" data-plan-proof-preview target="_blank" rel="noopener noreferrer" hidden>
       <img data-plan-proof-image alt="${t("Preview of selected proof")}" hidden>
     </a>
+    <progress class="plan-proof-progress" data-plan-proof-progress hidden aria-label="${t("Sending proof…")}"></progress>
     <button class="button level-action" type="button" data-send-plan-attachment="${index}" disabled>${t("Send proof and request entry")}</button>
     <p class="plan-proof-status" data-plan-proof-status role="status"></p>
   </div>`;
@@ -642,22 +719,177 @@ function isValidBep20Address(value) {
   return /^0x[a-fA-F0-9]{40}$/.test(value);
 }
 
-function updatePlanProofButton(proofCard) {
-  const fileInput = proofCard.querySelector("[data-plan-proof-file]");
-  const addressInput = proofCard.querySelector("[data-plan-usdt-address]");
-  const sendButton = proofCard.querySelector("[data-send-plan-attachment]");
-  sendButton.disabled = !fileInput.files[0] || !isValidBep20Address(addressInput.value.trim());
+function getPlanProofCard(index) {
+  return grid.querySelector(`[data-send-plan-attachment="${index}"]`)?.closest(".plan-proof-card") ?? null;
 }
 
-function clearSelectedPlanProof(proofCard, fileInput) {
+function planProofIndex(proofCard) {
+  return Number(proofCard.querySelector("[data-send-plan-attachment]").dataset.sendPlanAttachment);
+}
+
+function syncPlanProofCard(proofCard, index) {
+  if (!proofCard) return;
+  const draft = getPlanProofDraft(index);
   const previewLink = proofCard.querySelector("[data-plan-proof-preview]");
   const previewImage = proofCard.querySelector("[data-plan-proof-image]");
-  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
-  delete previewImage.dataset.objectUrl;
-  previewLink.hidden = true;
-  previewImage.hidden = true;
-  fileInput.value = "";
-  proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
+  const status = proofCard.querySelector("[data-plan-proof-status]");
+  const sendButton = proofCard.querySelector("[data-send-plan-attachment]");
+  const addressInput = proofCard.querySelector("[data-plan-usdt-address]");
+  const nameLabel = proofCard.querySelector("[data-plan-proof-name]");
+
+  nameLabel.textContent = draft.blob
+    ? `${draft.name}${draft.mime === "application/pdf" ? ` · ${t("PDF selected")}` : ""}`
+    : t("No file selected.");
+  if (draft.blob && draft.mime.startsWith("image/")) {
+    const source = draft.objectUrl || draft.dataUrl;
+    if (previewImage.getAttribute("src") !== source) {
+      delete previewImage.dataset.fallbackTried;
+      previewImage.src = source;
+    }
+    previewLink.href = source;
+    previewImage.hidden = false;
+    previewLink.hidden = false;
+  } else {
+    previewLink.hidden = true;
+    previewImage.hidden = true;
+    previewImage.removeAttribute("src");
+  }
+  proofCard.querySelector("[data-plan-proof-progress]").hidden = !draft.busy;
+  status.textContent = draft.status;
+  status.classList.toggle("is-error", draft.statusKind === "error");
+  status.classList.toggle("is-success", draft.statusKind === "success");
+  sendButton.disabled = draft.busy || !draft.blob || !isValidBep20Address(addressInput.value.trim());
+}
+
+function setPlanProofStatus(index, text, kind = "") {
+  const draft = getPlanProofDraft(index);
+  draft.status = text;
+  draft.statusKind = kind;
+  syncPlanProofCard(getPlanProofCard(index), index);
+}
+
+function updatePlanProofButton(proofCard) {
+  syncPlanProofCard(proofCard, planProofIndex(proofCard));
+}
+
+function hydratePlanProofCard(index) {
+  const proofCard = getPlanProofCard(index);
+  const draft = planProofDrafts[index];
+  if (!proofCard || !draft) return;
+  proofCard.querySelector("[data-plan-usdt-address]").value = draft.address;
+  syncPlanProofCard(proofCard, index);
+}
+
+// Android camera / content:// files often report file.type === "". Detect the real type from the bytes.
+function detectProofMime(bytes) {
+  const startsWith = (signature, offset = 0) => signature.every((value, i) => bytes[offset + i] === value);
+  if (startsWith([0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (startsWith([0x47, 0x49, 0x46, 0x38]) && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) return "image/gif";
+  if (startsWith([0x52, 0x49, 0x46, 0x46]) && startsWith([0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
+  let head = "";
+  const headLength = Math.min(bytes.length, 1024);
+  for (let i = 0; i < headLength; i += 1) head += String.fromCharCode(bytes[i]);
+  if (head.includes("%PDF-")) return "application/pdf";
+  return null;
+}
+
+function isHeicProof(bytes) {
+  if (bytes.length < 12) return false;
+  const box = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+  const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+  return box === "ftyp" && ["heic", "heix", "hevc", "heim", "heis", "mif1", "msf1"].includes(brand);
+}
+
+function readBlobAs(blob, method) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error("The file could not be read."));
+    reader[method](blob);
+  });
+}
+
+async function readProofFileBuffer(file) {
+  if (typeof file.arrayBuffer === "function") {
+    try {
+      return await file.arrayBuffer();
+    } catch (error) {
+      console.warn("file.arrayBuffer() failed; falling back to FileReader.", error);
+    }
+  }
+  return readBlobAs(file, "readAsArrayBuffer");
+}
+
+function ensureProofFileName(name, mime) {
+  const extension = ({
+    "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf"
+  })[mime];
+  const base = (name || "proof").split(/[\\/]/).pop() || "proof";
+  const current = base.includes(".") ? base.split(".").pop().toLowerCase() : "";
+  const accepted = mime === "image/jpeg" ? ["jpg", "jpeg"] : [extension];
+  return accepted.includes(current) ? base : `${base.replace(/\.+$/, "")}.${extension}`;
+}
+
+async function acceptPlanProofFile(index, file) {
+  const draft = getPlanProofDraft(index);
+  if (file.size > maxProofBytes) {
+    setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
+    return;
+  }
+  setPlanProofStatus(index, t("Reading the selected file…"));
+  try {
+    // Copy the bytes into memory right away: Android content:// handles can become invalid later.
+    const buffer = await readProofFileBuffer(file);
+    if (!buffer.byteLength) {
+      setPlanProofStatus(index, t("The selected file is empty or could not be read. Please try again."), "error");
+      return;
+    }
+    if (buffer.byteLength > maxProofBytes) {
+      setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
+      return;
+    }
+    const bytes = new Uint8Array(buffer);
+    const mime = detectProofMime(bytes);
+    if (!mime) {
+      setPlanProofStatus(index, isHeicProof(bytes)
+        ? t("HEIC/HEIF photos are not supported. Use the Take photo button or set the camera format to JPEG.")
+        : t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
+      return;
+    }
+    releasePlanProofFile(draft);
+    draft.blob = new Blob([buffer], { type: mime });
+    draft.mime = mime;
+    draft.size = buffer.byteLength;
+    draft.name = ensureProofFileName(file.name, mime);
+    if (mime.startsWith("image/")) {
+      try {
+        draft.objectUrl = URL.createObjectURL(draft.blob);
+      } catch (error) {
+        console.warn("URL.createObjectURL failed; using a data URL preview.", error);
+        draft.dataUrl = await readBlobAs(draft.blob, "readAsDataURL");
+      }
+    }
+    setPlanProofStatus(index, "");
+  } catch (error) {
+    console.error("Could not read the selected proof file.", error);
+    setPlanProofStatus(index, t("Could not read the selected file: {error}", { error: authErrorMessage(error) }), "error");
+  }
+}
+
+function describeProofUploadError(error) {
+  const message = String(error?.message ?? "");
+  if (error instanceof TypeError || /failed to fetch|networkerror|network request failed|load failed/i.test(message)) {
+    return t("Network error while uploading. Check your connection and try again; your photo was kept.");
+  }
+  if (/payload too large|exceeded the maximum|too large|413/i.test(message) || error?.statusCode === "413") {
+    return t("The proof is larger than the 8 MB limit.");
+  }
+  if (/row-level security|not authorized|unauthorized|forbidden|permission|jwt/i.test(message)
+      || ["401", "403"].includes(String(error?.statusCode))) {
+    return t("Permission denied while uploading the proof. Sign in again and retry; your photo was kept.");
+  }
+  return t("Could not upload proof: {error}", { error: authErrorMessage(error) });
 }
 
 function renderBoard(index) {
@@ -738,9 +970,11 @@ function renderBoard(index) {
       ${renderBoardHistory(table)}
     </details>
   </article>`;
+  hydratePlanProofCard(index);
 }
 
 grid.addEventListener("click", async event => {
+  if (event.target.closest("[data-plan-proof-selector]")) beginPlanProofPicker();
   const selectCenterButton = event.target.closest("[data-select-center]");
   if (selectCenterButton && boardState.activeBoardIndex !== null) {
     const centerIdx = Number(selectCenterButton.dataset.selectCenter);
@@ -789,46 +1023,54 @@ grid.addEventListener("click", async event => {
   }
 });
 
-grid.addEventListener("change", event => {
+async function handlePlanProofSelection(event) {
   const fileInput = event.target.closest("[data-plan-proof-file]");
   if (!fileInput) return;
   const proofCard = fileInput.closest(".plan-proof-card");
-  const status = proofCard.querySelector("[data-plan-proof-status]");
-  const selectedFile = fileInput.files[0];
-  const previewLink = proofCard.querySelector("[data-plan-proof-preview]");
-  const previewImage = proofCard.querySelector("[data-plan-proof-image]");
-  if (previewImage.dataset.objectUrl) URL.revokeObjectURL(previewImage.dataset.objectUrl);
-  delete previewImage.dataset.objectUrl;
-  previewLink.hidden = true;
-  previewImage.hidden = true;
-  const mimeType = selectedFile ? getAttachmentMimeType(selectedFile) : null;
-  if (selectedFile && (!mimeType || selectedFile.size > 8 * 1024 * 1024)) {
-    fileInput.value = "";
-    proofCard.querySelector("[data-plan-proof-name]").textContent = t("No file selected.");
-    updatePlanProofButton(proofCard);
-    status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
-    return;
+  const index = planProofIndex(proofCard);
+  const file = fileInput.files?.[0];
+  // A cancelled picker (empty selection) or the duplicate "input"/"change" pair must not clear the draft.
+  if (!file || fileInput.dataset.busy === "1") return;
+  fileInput.dataset.busy = "1";
+  try {
+    await acceptPlanProofFile(index, file);
+  } finally {
+    try { fileInput.value = ""; } catch { /* some WebViews forbid resetting the value */ }
+    delete fileInput.dataset.busy;
+    endPlanProofPicker();
   }
-  proofCard.querySelector("[data-plan-proof-name]").textContent = selectedFile?.name ?? t("No file selected.");
-  updatePlanProofButton(proofCard);
-  if (selectedFile && mimeType.startsWith("image/")) {
-    const objectUrl = URL.createObjectURL(selectedFile);
-    previewImage.src = objectUrl;
-    previewImage.dataset.objectUrl = objectUrl;
-    previewImage.hidden = false;
-    previewLink.href = objectUrl;
-    previewLink.hidden = false;
-  }
-  status.textContent = "";
+}
+
+grid.addEventListener("change", handlePlanProofSelection);
+grid.addEventListener("input", event => {
+  if (event.target.closest("[data-plan-proof-file]")) handlePlanProofSelection(event);
 });
 
 grid.addEventListener("input", event => {
   const addressInput = event.target.closest("[data-plan-usdt-address]");
   if (!addressInput) return;
   const proofCard = addressInput.closest(".plan-proof-card");
-  proofCard.querySelector("[data-plan-proof-status]").textContent = "";
+  const index = planProofIndex(proofCard);
+  getPlanProofDraft(index).address = addressInput.value;
+  if (getPlanProofDraft(index).statusKind === "error") setPlanProofStatus(index, "");
   updatePlanProofButton(proofCard);
 });
+
+// Preview fallback: if the blob URL fails in a WebView, retry once with a data URL.
+grid.addEventListener("error", async event => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.matches("[data-plan-proof-image]") || image.dataset.fallbackTried) return;
+  image.dataset.fallbackTried = "1";
+  const proofCard = image.closest(".plan-proof-card");
+  const draft = getPlanProofDraft(planProofIndex(proofCard));
+  if (!draft.blob) return;
+  try {
+    draft.dataUrl = draft.dataUrl || await readBlobAs(draft.blob, "readAsDataURL");
+    image.src = draft.dataUrl;
+  } catch (error) {
+    console.error("Could not build a fallback preview for the proof image.", error);
+  }
+}, true);
 
 document.addEventListener("trustgift-language-change", renderTables);
 
@@ -1513,21 +1755,17 @@ async function ensureSupportThread() {
 }
 
 async function submitPlanAttachment(index, button) {
-  const proofCard = button.closest(".plan-proof-card");
-  const fileInput = proofCard?.querySelector("[data-plan-proof-file]");
-  const addressInput = proofCard?.querySelector("[data-plan-usdt-address]");
-  const status = proofCard?.querySelector("[data-plan-proof-status]");
-  const file = fileInput?.files[0];
-  if (!file || !levels[index]) return;
-  const usdtAddress = addressInput?.value.trim() ?? "";
+  const draft = planProofDrafts[index];
+  if (!draft?.blob || !levels[index] || draft.busy) return;
+  const proofCard = getPlanProofCard(index);
+  const usdtAddress = (proofCard?.querySelector("[data-plan-usdt-address]")?.value ?? draft.address).trim();
   if (!isValidBep20Address(usdtAddress)) {
-    status.textContent = t("Enter a valid BEP-20 USDT address (0x followed by 40 hexadecimal characters).");
-    addressInput?.focus();
+    setPlanProofStatus(index, t("Enter a valid BEP-20 USDT address (0x followed by 40 hexadecimal characters)."), "error");
+    proofCard?.querySelector("[data-plan-usdt-address]")?.focus();
     return;
   }
-  const mimeType = getAttachmentMimeType(file);
-  if (!mimeType || file.size > 8 * 1024 * 1024) {
-    status.textContent = t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+  if (!acceptedAttachmentTypes.includes(draft.mime) || draft.blob.size > maxProofBytes) {
+    setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
     return;
   }
   if (!currentUser) {
@@ -1536,29 +1774,29 @@ async function submitPlanAttachment(index, button) {
     return;
   }
   if (!supabaseClient || !schemaReady) {
-    status.textContent = t("Entry requests are unavailable until the database is configured.");
+    setPlanProofStatus(index, t("Entry requests are unavailable until the database is configured."), "error");
     return;
   }
 
-  button.disabled = true;
-  status.textContent = t("Uploading proof and submitting entry request…");
+  draft.busy = true;
+  setPlanProofStatus(index, t("Uploading proof and submitting entry request…"));
   let uploadedPath = null;
   let requestRecorded = false;
   let requestSubmissionStarted = false;
   try {
-    const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
+    const safeName = draft.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
     uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${createAttachmentId()}-${safeName}`;
     const { error: uploadError } = await supabaseClient.storage
       .from("support-attachments")
-      .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
+      .upload(uploadedPath, draft.blob, { contentType: draft.mime, upsert: false });
     if (uploadError) throw uploadError;
 
     requestSubmissionStarted = true;
     const { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
       p_plan_key: levels[index].key,
       p_attachment_path: uploadedPath,
-      p_attachment_name: file.name,
-      p_attachment_mime: mimeType,
+      p_attachment_name: draft.name,
+      p_attachment_mime: draft.mime,
       p_usdt_address: usdtAddress
     });
     if (requestError) throw requestError;
@@ -1566,8 +1804,6 @@ async function submitPlanAttachment(index, button) {
       throw new Error(t("Could not create an entry request."));
     }
     requestRecorded = true;
-    clearSelectedPlanProof(proofCard, fileInput);
-    status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
   } catch (error) {
     if (uploadedPath && requestSubmissionStarted && !requestRecorded) {
       try {
@@ -1590,19 +1826,20 @@ async function submitPlanAttachment(index, button) {
       if (cleanupError) console.error("Could not clean up an unused plan attachment.", cleanupError);
     }
     console.error("Could not upload proof and submit a plan entry request.", error);
-    if (requestRecorded) {
-      clearSelectedPlanProof(proofCard, fileInput);
-      status.textContent = t("Proof uploaded. Your entry request is awaiting administrator review.");
-    } else if (requestSubmissionStarted) {
-      status.textContent = t("Could not confirm whether your request was recorded. The proof file was kept; refresh the admin queue before retrying: {error}", {
-        error: authErrorMessage(error)
-      });
-    } else {
-      status.textContent = t("Could not upload proof: {error}", { error: authErrorMessage(error) });
+    if (!requestRecorded) {
+      draft.busy = false;
+      // The photo stays in the preview so the member can retry without taking another one.
+      setPlanProofStatus(index, requestSubmissionStarted
+        ? t("Could not confirm whether your request was recorded. The proof file was kept; refresh the admin queue before retrying: {error}", {
+          error: authErrorMessage(error)
+        })
+        : describeProofUploadError(error), "error");
+      return;
     }
-  } finally {
-    updatePlanProofButton(proofCard);
   }
+  draft.busy = false;
+  releasePlanProofFile(draft);
+  setPlanProofStatus(index, t("Proof uploaded. Your entry request is awaiting administrator review."), "success");
 }
 
 async function submitSupportMessage() {
