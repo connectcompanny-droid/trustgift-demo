@@ -1148,7 +1148,20 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
 }
 
+// "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
+const adminSectionNames = ["overview", "clients", "review", "centers", "support", "settings"];
+let pendingAdminSection = null;
+function normalizeAdminPanelHash() {
+  const match = /^#admin-panel(?:\/([a-z]+))?$/.exec(location.hash);
+  if (!match) return;
+  if (match[1] && adminSectionNames.includes(match[1])) pendingAdminSection = match[1];
+  const url = new URL(window.location.href);
+  url.hash = "admin-tools";
+  window.history.replaceState(null, "", url.toString());
+}
+
 function renderRoute() {
+  normalizeAdminPanelHash();
   const requestedRoute = location.hash.slice(1);
   const isSectionAnchor = Boolean(requestedRoute)
     && !Object.hasOwn(pageViews, requestedRoute)
@@ -1185,11 +1198,12 @@ function renderRoute() {
   body.classList.toggle("trustgift-admin", isTrustGiftAdmin());
   document.querySelector("#support-admin-link").hidden = !canManageSupportInbox();
   document.querySelector("#admin-tools-link").hidden = !isTrustGiftAdmin();
-  // Exactly one base menu per auth state, plus the admin menu only for administrators.
+  // Inside the admin area an administrator sees ONLY the admin menu; elsewhere the normal one.
+  const inAdminArea = Boolean(currentUser) && isTrustGiftAdmin() && (route === "admin-tools" || route === "support-admin");
+  body.classList.toggle("admin-mode", inAdminArea);
   document.querySelector("#nav-menu-public").hidden = Boolean(currentUser);
-  document.querySelector("#nav-menu-member").hidden = !currentUser;
-  document.querySelector("#nav-menu-admin").hidden = !(currentUser && isTrustGiftAdmin());
-  if (!(currentUser && isTrustGiftAdmin())) document.querySelector("#admin-menu").open = false;
+  document.querySelector("#nav-menu-member").hidden = !currentUser || inAdminArea;
+  document.querySelector("#nav-menu-admin").hidden = !inAdminArea;
   document.querySelector("#support-invite-notice").hidden = !(isJoin && pendingSupportInviteToken);
   const titles = {
     home: "TrustGift",
@@ -1215,7 +1229,12 @@ function renderRoute() {
     const isAdminShortcut = link.dataset.adminTabLink !== undefined;
     link.classList.toggle("active", !isAdminShortcut && link.getAttribute("href") === `#${route}`);
   });
-  document.querySelector("#admin-menu").classList.toggle("active", route === "admin-tools" || route === "support-admin");
+  if (route === "admin-tools" && isTrustGiftAdmin()) {
+    const wanted = pendingAdminSection ?? (adminTabInitialised ? currentAdminSection : readAdminSettings().defaultTab);
+    pendingAdminSection = null;
+    adminTabInitialised = true;
+    if (wanted) activateAdminTab(wanted);
+  }
   document.querySelector(".main-nav").classList.remove("open");
   document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
   if (!isSectionAnchor) window.scrollTo(0, 0);
@@ -2737,6 +2756,57 @@ function applyAdminActivityStatusFilter() {
   }
 }
 
+async function loadAdminConfirmedTotals() {
+  if (!isTrustGiftAdmin() || !supabaseClient) return;
+  const rows = document.querySelector("#admin-confirmed-rows");
+  const status = document.querySelector("#admin-confirmed-status");
+  try {
+    const { data, error } = await supabaseClient.rpc("admin_confirmed_plan_totals");
+    if (error) throw error;
+    const plans = data ?? [];
+    rows.replaceChildren();
+    let grandCount = 0;
+    let grandTotal = 0;
+    plans.forEach(plan => {
+      const count = Number(plan.confirmed_count) || 0;
+      const total = Number(plan.confirmed_total) || 0;
+      grandCount += count;
+      grandTotal += total;
+      const row = document.createElement("tr");
+      const cells = [
+        plan.plan_name || plan.plan_key,
+        formatNumber(plan.entry_amount),
+        String(count),
+        formatNumber(total)
+      ];
+      cells.forEach(text => {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.append(cell);
+      });
+      rows.append(row);
+    });
+    if (!plans.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.className = "leaderboard-empty";
+      cell.textContent = t("No plans found.");
+      row.append(cell);
+      rows.append(row);
+    }
+    document.querySelector("#admin-confirmed-grand-count").textContent = String(grandCount);
+    document.querySelector("#admin-confirmed-grand-total").textContent = formatNumber(grandTotal);
+    document.querySelector("#admin-confirmed-total").textContent = formatNumber(grandTotal);
+    document.querySelector("#admin-confirmed-count").textContent = t("{count} confirmed entries", { count: grandCount });
+    status.textContent = "";
+  } catch (error) {
+    console.error("Could not load confirmed plan totals.", error);
+    document.querySelector("#admin-confirmed-total").textContent = "—";
+    status.textContent = t("Could not load confirmed plan totals: {error}", { error: authErrorMessage(error) });
+  }
+}
+
 async function loadAdminPlanActivity() {
   if (!isTrustGiftAdmin()) return;
   const status = document.querySelector("#admin-plan-activity-status");
@@ -2746,6 +2816,7 @@ async function loadAdminPlanActivity() {
   refresh.disabled = true;
   status.textContent = t("Loading plan activity…");
   await loadAdminEntryRequests();
+  await loadAdminClientAnalytics();
   try {
     const { data: activities, error } = await supabaseClient
       .from("plan_activity_events")
@@ -3112,6 +3183,8 @@ function renderAdminCenterSummary() {
   });
 }
 
+let adminTabInitialised = false;
+let currentAdminSection = "overview";
 const adminTabList = document.querySelector(".admin-tabs");
 function activateAdminTab(tabName, moveFocus = false) {
   const tabs = [...adminTabList.querySelectorAll("[data-admin-tab]")];
@@ -3123,6 +3196,12 @@ function activateAdminTab(tabName, moveFocus = false) {
     tab.tabIndex = isSelected ? 0 : -1;
     document.querySelector(`#${tab.getAttribute("aria-controls")}`).hidden = !isSelected;
   });
+  document.querySelectorAll("#nav-menu-admin [data-admin-tab-link]").forEach(link => {
+    const isCurrent = link.dataset.adminTabLink === tabName && location.hash === "#admin-tools";
+    link.classList.toggle("active", isCurrent);
+    if (isCurrent) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
+  });
+  currentAdminSection = tabName;
   if (moveFocus) selectedTab.focus();
 }
 
@@ -3185,6 +3264,7 @@ async function runAdminUserAction(card, button, task, successMessage) {
       console.error("The user action succeeded, but the board view could not be refreshed.", boardError);
     }
     await loadAdminPlanActivity();
+    await loadAdminConfirmedTotals();
     // Reloading the list replaces the card, restoring the correct enabled state.
     const keepMessage = successMessage;
     await loadAdminPlatformMembers();
@@ -3340,29 +3420,12 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
   }
 });
 
-const adminMenu = document.querySelector("#admin-menu");
-adminMenu.addEventListener("click", event => {
-  const link = event.target.closest("a[href^='#']");
+document.querySelector("#nav-menu-admin").addEventListener("click", event => {
+  const link = event.target.closest("a[data-admin-tab-link]");
   if (!link || !isTrustGiftAdmin()) return;
-  const tabName = link.dataset.adminTabLink;
-  if (tabName) {
-    activateAdminTab(tabName);
-    const scrollTarget = link.dataset.scrollTo;
-    // renderRoute scrolls to the top on hash changes, so scroll afterwards.
-    setTimeout(() => {
-      if (scrollTarget) document.getElementById(scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 80);
-  }
-  adminMenu.open = false;
-});
-document.addEventListener("click", event => {
-  if (adminMenu.open && !adminMenu.contains(event.target)) adminMenu.open = false;
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && adminMenu.open) {
-    adminMenu.open = false;
-    adminMenu.querySelector("summary").focus();
-  }
+  activateAdminTab(link.dataset.adminTabLink);
+  document.querySelector(".main-nav").classList.remove("open");
+  document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
 });
 
 document.querySelector("#refresh-plan-activity").addEventListener("click", async event => {
@@ -3373,7 +3436,8 @@ document.querySelector("#refresh-plan-activity").addEventListener("click", async
       loadAdminPlanActivity(),
       loadAdminSupportSummary(),
       loadBoardsState(),
-      loadAdminPlatformMembers()
+      loadAdminPlatformMembers(),
+      loadAdminConfirmedTotals()
     ]);
     renderAdminCenterSummary();
   } catch (error) {
@@ -3416,6 +3480,7 @@ const handleAdminEntryReview = async event => {
     }
     await loadAdminPlanActivity();
     await loadAdminPlatformMembers();
+    await loadAdminConfirmedTotals();
     status.textContent = boardRefreshError
       ? t("Entry accepted, but board refresh failed: {error}", { error: authErrorMessage(boardRefreshError) })
       : t(action === "accept" ? "Entry accepted." : "Entry rejected.");
@@ -3430,6 +3495,818 @@ const handleAdminEntryReview = async event => {
 
 document.querySelector("#admin-entry-request-list").addEventListener("click", handleAdminEntryReview);
 document.querySelector("#admin-plan-activity-rows").addEventListener("click", handleAdminEntryReview);
+
+// ---------------------------------------------------------------------------
+// Admin analytics, clients entering list and settings
+// ---------------------------------------------------------------------------
+const ADMIN_SETTINGS_KEY = "trustgift.admin.settings.v1";
+const adminSettingDefaults = Object.freeze({
+  defaultTab: "overview",
+  chartDays: 30,
+  clientsStatus: "all",
+  clientsPlan: "all",
+  autoRefresh: 0,
+  alertEnabled: true,
+  alertHours: 24,
+  compact: false
+});
+
+function readAdminSettings() {
+  const defaults = { ...adminSettingDefaults };
+  let stored = null;
+  try {
+    stored = JSON.parse(window.localStorage.getItem(ADMIN_SETTINGS_KEY) ?? "null");
+  } catch (error) {
+    stored = null;
+  }
+  if (!stored || typeof stored !== "object") return defaults;
+  const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+  const statuses = ["all", "confirmed", "pending", "no_proof", "rejected"];
+  const hours = Number(stored.alertHours);
+  return {
+    defaultTab: pick(stored.defaultTab, adminSectionNames.filter(name => name !== "settings"), defaults.defaultTab),
+    chartDays: pick(Number(stored.chartDays), [7, 30, 90], defaults.chartDays),
+    clientsStatus: pick(stored.clientsStatus, statuses, defaults.clientsStatus),
+    clientsPlan: pick(stored.clientsPlan, ["all", ...levels.map(level => level.key)], defaults.clientsPlan),
+    autoRefresh: pick(Number(stored.autoRefresh), [0, 30, 60, 120, 300], defaults.autoRefresh),
+    alertEnabled: stored.alertEnabled !== false,
+    alertHours: Number.isFinite(hours) && hours >= 1 && hours <= 720 ? Math.round(hours) : defaults.alertHours,
+    compact: stored.compact === true
+  };
+}
+
+function writeAdminSettings(settings) {
+  try {
+    window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
+    return true;
+  } catch (error) {
+    console.error("Could not save admin settings in this browser.", error);
+    return false;
+  }
+}
+
+const adminSvgNs = "http://www.w3.org/2000/svg";
+function svgEl(tag, attributes = {}, text = "") {
+  const node = document.createElementNS(adminSvgNs, tag);
+  Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
+  if (text) node.textContent = text;
+  return node;
+}
+
+const adminChartColors = {
+  requested: "#f5c451",
+  proofs: "#60a5fa",
+  confirmed: "#4ade80",
+  rejected: "#f87171",
+  advances: "#a78bfa"
+};
+const adminActivitySeries = [
+  { key: "requested", label: "Entries requested" },
+  { key: "proofs", label: "Proofs sent" },
+  { key: "confirmed", label: "Approvals" },
+  { key: "rejected", label: "Rejections" },
+  { key: "advances", label: "Advances / cycles" }
+];
+const adminActivityHidden = new Set();
+let adminClientEntries = [];
+let adminAnalytics = null;
+let adminAnalyticsSource = "";
+let adminAnalyticsTruncated = false;
+
+function adminLocale() {
+  return window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language;
+}
+
+function adminClientName(entry) {
+  return [entry.firstName, entry.lastName].filter(Boolean).join(" ")
+    || (entry.username ? `@${entry.username}` : t("Member"));
+}
+
+function adminClientState(entry) {
+  if (entry.status === "confirmed") return "confirmed";
+  if (entry.status === "rejected") return "rejected";
+  return entry.proofPath ? "awaiting" : "no_proof";
+}
+
+function normalizeAdminClientRow(row) {
+  return {
+    id: row.activity_id,
+    userId: row.user_id,
+    planKey: row.plan_key,
+    status: row.entry_status === "confirmed" || row.entry_status === "rejected" ? row.entry_status : "pending",
+    requestedAt: row.requested_at,
+    confirmedAt: row.confirmed_at ?? null,
+    rejectedAt: row.rejected_at ?? null,
+    firstName: row.first_name ?? "",
+    lastName: row.last_name ?? "",
+    username: row.username ?? "",
+    email: row.email ?? "",
+    raw: row,
+    proofPath: row.attachment_path ?? null,
+    proofName: row.attachment_name ?? "",
+    proofMime: row.attachment_mime ?? "",
+    proofAt: row.proof_at ?? null
+  };
+}
+
+// Preferred source: admin_client_entries RPC. Fallback (migration not applied yet):
+// read plan_activity_events + profiles directly, without e-mail/WhatsApp.
+async function fetchAdminClientEntries() {
+  const limit = 2000;
+  const { data, error } = await supabaseClient.rpc("admin_client_entries", { p_limit: limit });
+  if (!error) {
+    const rows = data ?? [];
+    adminAnalyticsTruncated = rows.length >= limit;
+    return { entries: rows.map(normalizeAdminClientRow), source: "rpc" };
+  }
+  console.warn("admin_client_entries is unavailable; using the direct table fallback.", error);
+  const { data: events, error: eventsError } = await supabaseClient
+    .from("plan_activity_events")
+    .select("id, user_id, plan_key, event_type, entry_status, confirmed_at, rejected_at, attachment_path, attachment_name, attachment_mime, created_at")
+    .in("event_type", ["entry_requested", "attachment_submitted"])
+    .order("created_at", { ascending: false })
+    .limit(limit * 2);
+  if (eventsError) throw eventsError;
+  const proofs = new Map();
+  (events ?? []).filter(event => event.event_type === "attachment_submitted").forEach(event => {
+    const key = `${event.user_id}:${event.plan_key}`;
+    if (!proofs.has(key)) proofs.set(key, event);
+  });
+  const requests = (events ?? []).filter(event => event.event_type === "entry_requested");
+  adminAnalyticsTruncated = (events ?? []).length >= limit * 2;
+  const userIds = [...new Set(requests.map(event => event.user_id))];
+  const profilesById = new Map();
+  for (let index = 0; index < userIds.length; index += 200) {
+    const { data: profiles, error: profilesError } = await supabaseClient
+      .from("profiles")
+      .select("id, username, first_name, last_name")
+      .in("id", userIds.slice(index, index + 200));
+    if (profilesError) throw profilesError;
+    (profiles ?? []).forEach(profile => profilesById.set(profile.id, profile));
+  }
+  return {
+    source: "fallback",
+    entries: requests.map(event => {
+      const proof = proofs.get(`${event.user_id}:${event.plan_key}`);
+      const profile = profilesById.get(event.user_id);
+      return normalizeAdminClientRow({
+        activity_id: event.id,
+        user_id: event.user_id,
+        plan_key: event.plan_key,
+        entry_status: event.entry_status,
+        requested_at: event.created_at,
+        confirmed_at: event.confirmed_at,
+        rejected_at: event.rejected_at,
+        first_name: profile?.first_name,
+        last_name: profile?.last_name,
+        username: profile?.username,
+        email: "",
+        attachment_path: proof?.attachment_path,
+        attachment_name: proof?.attachment_name,
+        attachment_mime: proof?.attachment_mime,
+        proof_at: proof?.created_at
+      });
+    })
+  };
+}
+
+function adminDayKey(value) {
+  const date = new Date(value);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+// Used when admin_analytics_summary is not deployed: derive what we can from entries.
+function deriveAdminAnalytics(entries, days) {
+  const dayList = [];
+  for (let offset = days - 1; offset >= 0; offset -= 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    dayList.push(adminDayKey(date));
+  }
+  const daily = new Map(dayList.map(day => [day, { day, requested: 0, proofs: 0, confirmed: 0, rejected: 0, advances: 0 }]));
+  const bump = (value, field) => {
+    if (!value) return;
+    const bucket = daily.get(adminDayKey(value));
+    if (bucket) bucket[field] += 1;
+  };
+  entries.forEach(entry => {
+    bump(entry.requestedAt, "requested");
+    bump(entry.proofAt, "proofs");
+    bump(entry.confirmedAt, "confirmed");
+    bump(entry.rejectedAt, "rejected");
+  });
+  const unique = predicate => new Set(entries.filter(predicate).map(entry => entry.userId)).size;
+  return {
+    days,
+    daily: [...daily.values()],
+    people: {
+      registered: null,
+      selected_plan: null,
+      requested: unique(() => true),
+      with_proof: unique(entry => Boolean(entry.proofPath)),
+      confirmed: unique(entry => entry.status === "confirmed"),
+      pending: unique(entry => entry.status === "pending"),
+      rejected: unique(entry => entry.status === "rejected")
+    }
+  };
+}
+
+function adminChartDays() {
+  const value = Number(document.querySelector("#admin-chart-range")?.value);
+  return [7, 30, 90].includes(value) ? value : 30;
+}
+
+async function loadAdminClientAnalytics() {
+  if (!isTrustGiftAdmin() || !supabaseClient) return;
+  const status = document.querySelector("#admin-analytics-status");
+  const clientsStatus = document.querySelector("#admin-clients-status-line");
+  status.textContent = t("Loading analytics…");
+  try {
+    const { entries, source } = await fetchAdminClientEntries();
+    adminClientEntries = entries;
+    adminAnalyticsSource = source;
+    const days = adminChartDays();
+    const { data: summary, error: summaryError } = await supabaseClient.rpc("admin_analytics_summary", { p_days: days });
+    if (summaryError || !summary) {
+      if (summaryError) console.warn("admin_analytics_summary is unavailable; deriving analytics from entries.", summaryError);
+      adminAnalytics = deriveAdminAnalytics(entries, days);
+      adminAnalyticsSource = "fallback";
+    } else {
+      adminAnalytics = summary;
+    }
+    renderAdminAnalytics();
+    renderAdminClients();
+    const notes = [];
+    if (adminAnalyticsSource === "fallback") notes.push(t("Apply the latest database migration to see e-mails, registered totals and board advances."));
+    if (adminAnalyticsTruncated) notes.push(t("Only the most recent records are shown."));
+    status.textContent = notes.join(" ");
+    clientsStatus.textContent = "";
+  } catch (error) {
+    console.error("Could not load admin analytics.", error);
+    status.textContent = t("Could not load analytics: {error}", { error: authErrorMessage(error) });
+    clientsStatus.textContent = t("Could not load clients: {error}", { error: authErrorMessage(error) });
+  }
+}
+
+function adminChartEmpty(container, message) {
+  const note = document.createElement("p");
+  note.className = "admin-chart-empty";
+  note.textContent = message;
+  container.replaceChildren(note);
+}
+
+function renderAdminActivityChart() {
+  const container = document.querySelector("#admin-chart-activity");
+  const legend = document.querySelector("#admin-activity-legend");
+  const totalsBox = document.querySelector("#admin-activity-totals");
+  const daily = adminAnalytics?.daily ?? [];
+  legend.replaceChildren();
+  totalsBox.replaceChildren();
+  const totals = Object.fromEntries(adminActivitySeries.map(series => [series.key, daily.reduce((sum, day) => sum + (Number(day[series.key]) || 0), 0)]));
+  adminActivitySeries.forEach(series => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "admin-legend-item";
+    button.setAttribute("aria-pressed", String(!adminActivityHidden.has(series.key)));
+    button.dataset.series = series.key;
+    const swatch = document.createElement("i");
+    swatch.style.background = adminChartColors[series.key];
+    swatch.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.textContent = `${t(series.label)} · ${totals[series.key]}`;
+    button.append(swatch, label);
+    legend.append(button);
+  });
+  if (!daily.length) {
+    adminChartEmpty(container, t("No activity in this period."));
+    return;
+  }
+  const visible = adminActivitySeries.filter(series => !adminActivityHidden.has(series.key));
+  const width = 720;
+  const height = 280;
+  const margin = { top: 14, right: 16, bottom: 34, left: 40 };
+  const innerWidth = width - margin.left - margin.right;
+  const innerHeight = height - margin.top - margin.bottom;
+  const peak = Math.max(1, ...visible.flatMap(series => daily.map(day => Number(day[series.key]) || 0)));
+  const niceMax = peak <= 4 ? 4 : Math.ceil(peak / 4) * 4;
+  const xAt = index => margin.left + (daily.length === 1 ? innerWidth / 2 : (index / (daily.length - 1)) * innerWidth);
+  const yAt = value => margin.top + innerHeight - (value / niceMax) * innerHeight;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, class: "admin-svg", preserveAspectRatio: "xMidYMid meet", role: "presentation" });
+  for (let step = 0; step <= 4; step += 1) {
+    const value = (niceMax / 4) * step;
+    svg.append(svgEl("line", { x1: margin.left, x2: width - margin.right, y1: yAt(value), y2: yAt(value), class: "admin-svg-grid" }));
+    svg.append(svgEl("text", { x: margin.left - 6, y: yAt(value) + 4, "text-anchor": "end", class: "admin-svg-label" }, String(Math.round(value))));
+  }
+  const tickCount = Math.min(6, daily.length);
+  for (let tick = 0; tick < tickCount; tick += 1) {
+    const index = tickCount === 1 ? 0 : Math.round((tick / (tickCount - 1)) * (daily.length - 1));
+    const date = new Date(`${String(daily[index].day).slice(0, 10)}T12:00:00`);
+    svg.append(svgEl("text", { x: xAt(index), y: height - 12, "text-anchor": "middle", class: "admin-svg-label" },
+      date.toLocaleDateString(adminLocale(), { day: "2-digit", month: "short" })));
+  }
+  visible.forEach(series => {
+    const points = daily.map((day, index) => `${xAt(index).toFixed(1)},${yAt(Number(day[series.key]) || 0).toFixed(1)}`);
+    svg.append(svgEl("polyline", { points: points.join(" "), fill: "none", stroke: adminChartColors[series.key], "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    daily.forEach((day, index) => {
+      const value = Number(day[series.key]) || 0;
+      const dot = svgEl("circle", { cx: xAt(index), cy: yAt(value), r: daily.length > 45 ? 2 : 3.5, fill: adminChartColors[series.key] });
+      dot.append(svgEl("title", {}, `${t(series.label)} — ${day.day}: ${value}`));
+      svg.append(dot);
+    });
+  });
+  container.replaceChildren(svg);
+  const summary = document.createElement("p");
+  summary.className = "admin-chart-sr";
+  summary.textContent = adminActivitySeries.map(series => `${t(series.label)}: ${totals[series.key]}`).join(", ");
+  totalsBox.append(summary);
+}
+
+function renderAdminPeopleChart() {
+  const container = document.querySelector("#admin-chart-people");
+  const totalsBox = document.querySelector("#admin-people-totals");
+  const people = adminAnalytics?.people ?? {};
+  totalsBox.replaceChildren();
+  const rows = [
+    { key: "registered", label: "Registered", color: "#a78bfa" },
+    { key: "selected_plan", label: "Chose a plan", color: "#818cf8" },
+    { key: "requested", label: "Requested entry", color: "#f5c451" },
+    { key: "with_proof", label: "Sent proof", color: "#60a5fa" },
+    { key: "confirmed", label: "Confirmed / Paid", color: "#4ade80" },
+    { key: "pending", label: "Not confirmed yet", color: "#fbbf24" },
+    { key: "rejected", label: "Rejected", color: "#f87171" }
+  ].filter(row => people[row.key] !== null && people[row.key] !== undefined);
+  if (!rows.length) {
+    adminChartEmpty(container, t("No data yet."));
+    return;
+  }
+  const values = rows.map(row => Number(people[row.key]) || 0);
+  const peak = Math.max(1, ...values);
+  const rowHeight = 38;
+  const labelWidth = 150;
+  const width = 560;
+  const height = rows.length * rowHeight + 8;
+  const barArea = width - labelWidth - 90;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, class: "admin-svg", preserveAspectRatio: "xMidYMid meet", role: "presentation" });
+  const base = Number(people.registered) || Number(people.requested) || peak;
+  rows.forEach((row, index) => {
+    const value = values[index];
+    const y = index * rowHeight + 6;
+    svg.append(svgEl("text", { x: 0, y: y + 20, class: "admin-svg-label admin-svg-label-strong" }, t(row.label)));
+    svg.append(svgEl("rect", { x: labelWidth, y: y + 6, width: barArea, height: 18, rx: 6, class: "admin-svg-track" }));
+    const bar = svgEl("rect", { x: labelWidth, y: y + 6, width: Math.max(value ? 4 : 0, (value / peak) * barArea), height: 18, rx: 6, fill: row.color });
+    bar.append(svgEl("title", {}, `${t(row.label)}: ${value}`));
+    svg.append(bar);
+    const pct = base ? ` (${Math.round((value / base) * 100)}%)` : "";
+    svg.append(svgEl("text", { x: labelWidth + barArea + 8, y: y + 20, class: "admin-svg-label admin-svg-label-strong" }, `${value}${pct}`));
+  });
+  container.replaceChildren(svg);
+  const note = document.createElement("p");
+  note.className = "admin-chart-sr";
+  note.textContent = rows.map((row, index) => `${t(row.label)}: ${values[index]}`).join(", ");
+  totalsBox.append(note);
+}
+
+function adminPlanValueRows() {
+  return levels.map(level => {
+    const planEntries = adminClientEntries.filter(entry => entry.planKey === level.key);
+    const count = status => planEntries.filter(entry => entry.status === status).length;
+    return {
+      level,
+      confirmed: count("confirmed"),
+      pending: count("pending"),
+      rejected: count("rejected"),
+      confirmedValue: count("confirmed") * level.amount,
+      pendingValue: count("pending") * level.amount,
+      rejectedValue: count("rejected") * level.amount
+    };
+  });
+}
+
+function renderAdminValuesChart() {
+  const container = document.querySelector("#admin-chart-values");
+  const totalsBox = document.querySelector("#admin-values-totals");
+  const rowsBody = document.querySelector("#admin-values-rows");
+  const rows = adminPlanValueRows();
+  totalsBox.replaceChildren();
+  const sum = field => rows.reduce((total, row) => total + row[field], 0);
+  document.querySelector("#admin-values-total-confirmed").textContent = `${formatNumber(sum("confirmedValue"))} (${sum("confirmed")})`;
+  document.querySelector("#admin-values-total-pending").textContent = `${formatNumber(sum("pendingValue"))} (${sum("pending")})`;
+  document.querySelector("#admin-values-total-rejected").textContent = `${formatNumber(sum("rejectedValue"))} (${sum("rejected")})`;
+  rowsBody.replaceChildren();
+  rows.forEach(row => {
+    const tr = document.createElement("tr");
+    [
+      row.level.name,
+      formatNumber(row.level.amount),
+      `${formatNumber(row.confirmedValue)} (${row.confirmed})`,
+      `${formatNumber(row.pendingValue)} (${row.pending})`,
+      `${formatNumber(row.rejectedValue)} (${row.rejected})`
+    ].forEach(text => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.append(td);
+    });
+    rowsBody.append(tr);
+  });
+  const peak = Math.max(...rows.map(row => Math.max(row.confirmedValue, row.pendingValue)), 0);
+  if (!peak) {
+    adminChartEmpty(container, t("No plan values yet."));
+  } else {
+    const width = 560;
+    const height = 280;
+    const margin = { top: 16, right: 12, bottom: 38, left: 64 };
+    const innerWidth = width - margin.left - margin.right;
+    const innerHeight = height - margin.top - margin.bottom;
+    const magnitude = 10 ** Math.floor(Math.log10(peak));
+    const niceMax = Math.ceil(peak / magnitude) * magnitude;
+    const yAt = value => margin.top + innerHeight - (value / niceMax) * innerHeight;
+    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, class: "admin-svg", preserveAspectRatio: "xMidYMid meet", role: "presentation" });
+    for (let step = 0; step <= 4; step += 1) {
+      const value = (niceMax / 4) * step;
+      svg.append(svgEl("line", { x1: margin.left, x2: width - margin.right, y1: yAt(value), y2: yAt(value), class: "admin-svg-grid" }));
+      svg.append(svgEl("text", { x: margin.left - 6, y: yAt(value) + 4, "text-anchor": "end", class: "admin-svg-label" }, formatNumber(value)));
+    }
+    const groupWidth = innerWidth / rows.length;
+    const barWidth = Math.min(34, groupWidth / 2.6);
+    rows.forEach((row, index) => {
+      const center = margin.left + groupWidth * index + groupWidth / 2;
+      [
+        { value: row.confirmedValue, color: adminChartColors.confirmed, label: t("Confirmed / Paid"), offset: -barWidth - 2 },
+        { value: row.pendingValue, color: "#fbbf24", label: t("Not confirmed"), offset: 2 }
+      ].forEach(bar => {
+        const barHeight = Math.max(bar.value ? 2 : 0, (bar.value / niceMax) * innerHeight);
+        const rect = svgEl("rect", { x: center + bar.offset, y: margin.top + innerHeight - barHeight, width: barWidth, height: barHeight, rx: 4, fill: bar.color });
+        rect.append(svgEl("title", {}, `${row.level.name} — ${bar.label}: ${formatNumber(bar.value)}`));
+        svg.append(rect);
+      });
+      svg.append(svgEl("text", { x: center, y: height - 14, "text-anchor": "middle", class: "admin-svg-label admin-svg-label-strong" }, row.level.name));
+    });
+    container.replaceChildren(svg);
+  }
+  [
+    { color: adminChartColors.confirmed, text: `${t("Confirmed / Paid")}: ${formatNumber(sum("confirmedValue"))}` },
+    { color: "#fbbf24", text: `${t("Not confirmed")}: ${formatNumber(sum("pendingValue"))}` }
+  ].forEach(item => {
+    const chip = document.createElement("span");
+    chip.className = "admin-total-chip";
+    const swatch = document.createElement("i");
+    swatch.style.background = item.color;
+    swatch.setAttribute("aria-hidden", "true");
+    chip.append(swatch, document.createTextNode(item.text));
+    totalsBox.append(chip);
+  });
+}
+
+function renderAdminAnalytics() {
+  renderAdminActivityChart();
+  renderAdminPeopleChart();
+  renderAdminValuesChart();
+}
+
+function isAdminEntryStale(entry, settings) {
+  if (!settings.alertEnabled || adminClientState(entry) !== "no_proof") return false;
+  const ageHours = (Date.now() - new Date(entry.requestedAt).getTime()) / 3600000;
+  return ageHours >= settings.alertHours;
+}
+
+function filteredAdminClients() {
+  const query = document.querySelector("#admin-clients-search").value.trim().toLowerCase().replace(/^@/, "");
+  const status = document.querySelector("#admin-clients-status").value;
+  const plan = document.querySelector("#admin-clients-plan").value;
+  return adminClientEntries.filter(entry => {
+    const state = adminClientState(entry);
+    if (status === "confirmed" && state !== "confirmed") return false;
+    if (status === "pending" && state !== "awaiting" && state !== "no_proof") return false;
+    if (status === "no_proof" && state !== "no_proof") return false;
+    if (status === "rejected" && state !== "rejected") return false;
+    if (plan !== "all" && entry.planKey !== plan) return false;
+    if (!query) return true;
+    const planName = levels.find(level => level.key === entry.planKey)?.name ?? entry.planKey;
+    return [adminClientName(entry), entry.username, entry.email, planName, entry.planKey]
+      .some(value => String(value ?? "").toLowerCase().includes(query));
+  });
+}
+
+function renderAdminAlertBanner(settings) {
+  const banner = document.querySelector("#admin-alert-banner");
+  const stale = adminClientEntries.filter(entry => isAdminEntryStale(entry, settings));
+  banner.hidden = !stale.length;
+  if (!stale.length) {
+    banner.replaceChildren();
+    return;
+  }
+  const message = document.createElement("span");
+  message.textContent = t("{count} pending entries have no proof after {hours} hours.", { count: stale.length, hours: settings.alertHours });
+  const show = document.createElement("button");
+  show.type = "button";
+  show.className = "button admin-alert-action";
+  show.dataset.adminAlertShow = "true";
+  show.textContent = t("Show them");
+  banner.replaceChildren(message, show);
+}
+
+function renderAdminClients() {
+  const rowsBody = document.querySelector("#admin-clients-rows");
+  const countLine = document.querySelector("#admin-clients-count");
+  const settings = readAdminSettings();
+  rowsBody.closest("table").classList.toggle("admin-clients-compact", settings.compact);
+  renderAdminAlertBanner(settings);
+  const entries = filteredAdminClients();
+  countLine.textContent = t("Showing {shown} of {total} entries.", { shown: entries.length, total: adminClientEntries.length });
+  rowsBody.replaceChildren();
+  if (!entries.length) {
+    const row = document.createElement("tr");
+    const empty = document.createElement("td");
+    empty.colSpan = 7;
+    empty.className = "leaderboard-empty";
+    empty.textContent = adminClientEntries.length ? t("No clients match the current filters.") : t("No clients have requested an entry yet.");
+    row.append(empty);
+    rowsBody.append(row);
+    return;
+  }
+  const dateFormat = new Intl.DateTimeFormat(adminLocale(), { dateStyle: "medium", timeStyle: "short" });
+  const fragment = document.createDocumentFragment();
+  entries.forEach(entry => {
+    const level = levels.find(item => item.key === entry.planKey);
+    const state = adminClientState(entry);
+    const row = document.createElement("tr");
+    row.className = `admin-client-row state-${state}`;
+    if (isAdminEntryStale(entry, settings)) row.classList.add("admin-client-alert");
+
+    const clientCell = document.createElement("td");
+    const name = document.createElement("strong");
+    name.textContent = adminClientName(entry);
+    const handle = document.createElement("small");
+    handle.textContent = entry.username ? `@${entry.username}` : entry.userId.slice(0, 8);
+    clientCell.append(name, handle);
+
+    const contactCell = document.createElement("td");
+    const email = document.createElement("span");
+    email.className = "admin-client-email";
+    email.textContent = entry.email || t("E-mail not available");
+    contactCell.append(email);
+
+    const planCell = document.createElement("td");
+    const planName = document.createElement("strong");
+    planName.textContent = level?.name ?? entry.planKey;
+    const planValue = document.createElement("small");
+    planValue.textContent = level ? formatNumber(level.amount) : "";
+    planCell.append(planName, planValue);
+
+    const statusCell = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = `admin-client-badge ${state}`;
+    badge.textContent = t({
+      confirmed: "Confirmed / Paid",
+      awaiting: "Awaiting payment confirmation",
+      no_proof: "Pending proof",
+      rejected: "Rejected"
+    }[state]);
+    statusCell.append(badge);
+
+    const dateCell = document.createElement("td");
+    const when = document.createElement("time");
+    when.dateTime = entry.requestedAt;
+    when.textContent = dateFormat.format(new Date(entry.requestedAt));
+    dateCell.append(when);
+    const finalAt = entry.confirmedAt || entry.rejectedAt;
+    if (finalAt) {
+      const decided = document.createElement("small");
+      decided.textContent = `${t(state === "confirmed" ? "Accepted" : "Rejected")}: ${dateFormat.format(new Date(finalAt))}`;
+      dateCell.append(decided);
+    }
+
+    const proofCell = document.createElement("td");
+    if (entry.proofPath) {
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "button secondary-copy admin-client-proof";
+      view.dataset.clientAction = "proof";
+      view.dataset.path = entry.proofPath;
+      view.textContent = t("View proof");
+      view.title = entry.proofName || "";
+      proofCell.append(view);
+    } else {
+      proofCell.textContent = t("No file");
+    }
+
+    const actionsCell = document.createElement("td");
+    const actions = document.createElement("div");
+    actions.className = "admin-client-actions";
+    if (state === "awaiting" || state === "no_proof") {
+      actions.append(createAdminEntryReviewActions(entry.id, { compact: true }));
+    }
+    const nextPlan = levels[levels.findIndex(item => item.key === entry.planKey) + 1];
+    if (state === "confirmed" && nextPlan) {
+      const promote = document.createElement("button");
+      promote.type = "button";
+      promote.className = "button secondary-copy";
+      promote.dataset.clientAction = "promote";
+      promote.dataset.userId = entry.userId;
+      promote.dataset.nextPlan = nextPlan.key;
+      promote.dataset.label = adminClientName(entry);
+      promote.textContent = t("Promote to {plan}", { plan: nextPlan.name });
+      actions.append(promote);
+    }
+    const manage = document.createElement("button");
+    manage.type = "button";
+    manage.className = "button secondary-copy";
+    manage.dataset.clientAction = "manage";
+    manage.dataset.search = entry.username || entry.email || "";
+    manage.textContent = t("Position");
+    actions.append(manage);
+    actions.append(createWhatsAppContactControl(entry.raw, adminClientName(entry),
+      t("Hello {name}, this is the TrustGift team about your plan entry.", { name: adminClientName(entry) })));
+    actionsCell.append(actions);
+
+    row.append(clientCell, contactCell, planCell, statusCell, dateCell, proofCell, actionsCell);
+    fragment.append(row);
+  });
+  rowsBody.append(fragment);
+}
+
+// ---- Settings tab ----------------------------------------------------------
+function fillAdminSettingsForm(settings) {
+  document.querySelector("#admin-pref-default-tab").value = settings.defaultTab;
+  document.querySelector("#admin-pref-chart-days").value = String(settings.chartDays);
+  document.querySelector("#admin-pref-clients-status").value = settings.clientsStatus;
+  document.querySelector("#admin-pref-clients-plan").value = settings.clientsPlan;
+  document.querySelector("#admin-pref-autorefresh").value = String(settings.autoRefresh);
+  document.querySelector("#admin-pref-alert-hours").value = String(settings.alertHours);
+  document.querySelector("#admin-pref-alert-enabled").checked = settings.alertEnabled;
+  document.querySelector("#admin-pref-compact").checked = settings.compact;
+}
+
+function applyAdminSettingsToControls(settings) {
+  document.querySelector("#admin-clients-status").value = settings.clientsStatus;
+  document.querySelector("#admin-clients-plan").value = settings.clientsPlan;
+  document.querySelector("#admin-chart-range").value = String(settings.chartDays);
+}
+
+let adminAutoRefreshTimer = null;
+function armAdminAutoRefresh() {
+  window.clearInterval(adminAutoRefreshTimer);
+  adminAutoRefreshTimer = null;
+  const seconds = readAdminSettings().autoRefresh;
+  if (!seconds) return;
+  adminAutoRefreshTimer = window.setInterval(() => {
+    const refresh = document.querySelector("#refresh-plan-activity");
+    if (document.hidden || location.hash !== "#admin-tools" || !isTrustGiftAdmin() || refresh.disabled) return;
+    loadAdminPlanActivity().catch(error => console.error("Admin auto-refresh failed.", error));
+  }, seconds * 1000);
+}
+
+document.querySelector("#admin-settings-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const hours = Number(document.querySelector("#admin-pref-alert-hours").value);
+  const status = document.querySelector("#admin-settings-status");
+  if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
+    status.textContent = t("Enter an alert time between 1 and 720 hours.");
+    return;
+  }
+  const next = {
+    defaultTab: document.querySelector("#admin-pref-default-tab").value,
+    chartDays: Number(document.querySelector("#admin-pref-chart-days").value),
+    clientsStatus: document.querySelector("#admin-pref-clients-status").value,
+    clientsPlan: document.querySelector("#admin-pref-clients-plan").value,
+    autoRefresh: Number(document.querySelector("#admin-pref-autorefresh").value),
+    alertEnabled: document.querySelector("#admin-pref-alert-enabled").checked,
+    alertHours: Math.round(hours),
+    compact: document.querySelector("#admin-pref-compact").checked
+  };
+  if (!writeAdminSettings(next)) {
+    status.textContent = t("Could not save settings in this browser.");
+    return;
+  }
+  const saved = readAdminSettings();
+  applyAdminSettingsToControls(saved);
+  armAdminAutoRefresh();
+  renderAdminClients();
+  loadAdminClientAnalytics();
+  status.textContent = t("Settings saved in this browser.");
+});
+
+document.querySelector("#admin-settings-reset").addEventListener("click", () => {
+  try {
+    window.localStorage.removeItem(ADMIN_SETTINGS_KEY);
+  } catch (error) {
+    console.error("Could not reset admin settings.", error);
+  }
+  const defaults = readAdminSettings();
+  fillAdminSettingsForm(defaults);
+  applyAdminSettingsToControls(defaults);
+  armAdminAutoRefresh();
+  renderAdminClients();
+  document.querySelector("#admin-settings-status").textContent = t("Default settings restored.");
+});
+
+document.querySelector("#admin-panel-settings").addEventListener("click", event => {
+  const shortcut = event.target.closest("[data-admin-shortcut]");
+  if (!shortcut) return;
+  activateAdminTab("support");
+  const kind = shortcut.dataset.adminShortcut;
+  if (kind === "invite-admin" || kind === "invite-support") {
+    document.querySelector("#support-invitation-role").value = kind === "invite-admin" ? "admin" : "support";
+    document.querySelector("#support-invitation-email").focus();
+  } else {
+    document.querySelector("#refresh-support-access").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+
+// ---- Clients tab events ----------------------------------------------------
+document.querySelector("#admin-clients-search").addEventListener("input", renderAdminClients);
+document.querySelector("#admin-clients-status").addEventListener("change", renderAdminClients);
+document.querySelector("#admin-clients-plan").addEventListener("change", renderAdminClients);
+document.querySelector("#admin-chart-range").addEventListener("change", () => { loadAdminClientAnalytics(); });
+document.querySelector("#admin-activity-legend").addEventListener("click", event => {
+  const item = event.target.closest("[data-series]");
+  if (!item) return;
+  const key = item.dataset.series;
+  if (adminActivityHidden.has(key)) adminActivityHidden.delete(key); else adminActivityHidden.add(key);
+  renderAdminActivityChart();
+});
+document.querySelector("#admin-alert-banner").addEventListener("click", event => {
+  if (!event.target.closest("[data-admin-alert-show]")) return;
+  document.querySelector("#admin-clients-status").value = "no_proof";
+  document.querySelector("#admin-clients-plan").value = "all";
+  document.querySelector("#admin-clients-search").value = "";
+  activateAdminTab("clients");
+  renderAdminClients();
+});
+
+document.querySelector("#admin-clients-rows").addEventListener("click", async event => {
+  if (event.target.closest("[data-entry-review]")) return; // handled by handleAdminEntryReview
+  const button = event.target.closest("[data-client-action]");
+  if (!button || !isTrustGiftAdmin() || !supabaseClient) return;
+  const status = document.querySelector("#admin-clients-status-line");
+  const action = button.dataset.clientAction;
+  if (action === "manage") {
+    activateAdminTab("centers");
+    const search = document.querySelector("#admin-members-search");
+    search.value = button.dataset.search;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    document.getElementById("admin-members-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (action === "proof") {
+    const preview = window.open("", "_blank");
+    if (preview) preview.opener = null;
+    button.disabled = true;
+    try {
+      const { data, error } = await supabaseClient.storage.from("support-attachments").createSignedUrl(button.dataset.path, 600);
+      if (error) throw error;
+      if (preview) preview.location.href = data.signedUrl;
+      else window.location.assign(data.signedUrl);
+    } catch (error) {
+      preview?.close();
+      status.textContent = t("Could not open the proof: {error}", { error: authErrorMessage(error) });
+    } finally {
+      button.disabled = false;
+    }
+  } else if (action === "promote") {
+    const nextPlan = levels.find(level => level.key === button.dataset.nextPlan);
+    if (!nextPlan) return;
+    const label = button.dataset.label;
+    if (!window.confirm(t("Promote {user} to {plan}? They will be placed in the plan queue as an accepted entry.", { user: label, plan: nextPlan.name }))) return;
+    button.disabled = true;
+    status.textContent = t("Working…");
+    try {
+      const { error } = await supabaseClient.rpc("admin_promote_user_plan", { p_user_id: button.dataset.userId, p_plan_key: nextPlan.key });
+      if (error) throw error;
+      try {
+        await loadBoardsState();
+        renderAdminCenterSummary();
+      } catch (boardError) {
+        console.error("Promotion succeeded, but the board view could not be refreshed.", boardError);
+      }
+      await loadAdminPlanActivity();
+      await loadAdminConfirmedTotals();
+      await loadAdminPlatformMembers();
+      status.textContent = t("{user} was promoted to {plan}.", { user: label, plan: nextPlan.name });
+    } catch (error) {
+      console.error("Could not promote the client.", error);
+      status.textContent = t("Action failed: {error}", { error: authErrorMessage(error) });
+      button.disabled = false;
+    }
+  }
+});
+
+document.querySelector("#admin-clients-rows").addEventListener("click", handleAdminEntryReview);
+
+document.addEventListener("trustgift-language-change", () => {
+  if (adminAnalytics) {
+    renderAdminAnalytics();
+    renderAdminClients();
+  }
+});
+
+(() => {
+  const settings = readAdminSettings();
+  fillAdminSettingsForm(settings);
+  applyAdminSettingsToControls(settings);
+  armAdminAutoRefresh();
+})();
+
 
 async function loadActiveRouteData() {
   if (!supabaseClient || !schemaReady) return;
@@ -3448,6 +4325,7 @@ async function loadActiveRouteData() {
     await loadAdminSupportSummary();
     await loadAdminPlanActivity();
     await loadAdminPlatformMembers();
+    await loadAdminConfirmedTotals();
   }
 }
 
