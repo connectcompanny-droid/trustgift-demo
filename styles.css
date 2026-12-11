@@ -1013,3 +1013,45 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 .invite-banner[hidden] { display: none !important; }
 .invite-banner span { flex: 1 1 260px; }
 .invite-banner .button { min-height: 36px; padding: 6px 14px; font-size: 12px; }
+
+/* ===== Admin area: mobile refinements ===== */
+.admin-tab { touch-action: manipulation; }
+.admin-tabs { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.admin-tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 760px) {
+  #admin-tools-view { overflow-x: clip; }
+  #admin-tools-view * { min-width: 0; }
+  #admin-tools-view .admin-clients-table, #admin-tools-view .admin-plan-activity-scroll table { min-width: 0; }
+  .admin-kpi-bar { position: static; }
+  .admin-identity { gap: 8px; }
+  .admin-identity .admin-identity-badge { margin-left: 0; }
+  .admin-alert-banner { flex-direction: column; align-items: stretch; }
+  .admin-alert-action { width: 100%; min-height: 44px; }
+  .admin-charts-head { align-items: stretch; flex-direction: column; gap: 8px; }
+  .admin-charts-head label, .admin-charts-head select { width: 100%; }
+  .admin-charts-grid { grid-template-columns: 1fr; gap: 10px; }
+  .admin-chart-card { padding: 12px; }
+  .admin-chart-svg { overflow-x: auto; }
+  .admin-clients-filters { grid-template-columns: 1fr; gap: 9px; }
+  .admin-clients-filters select, .admin-clients-filters input, .admin-settings-grid select, .admin-settings-grid input[type="number"], .admin-settings-grid input[type="text"] { min-height: 44px; font-size: 16px; }
+  .admin-settings-grid { grid-template-columns: 1fr; }
+  .admin-settings-actions .button, .admin-shortcuts .button { flex: 1 1 100%; min-height: 44px; }
+  .admin-thread-heading { flex-wrap: wrap; }
+  .admin-thread-heading .button { width: 100%; min-height: 40px; }
+  .invite-banner { flex-direction: column; align-items: stretch; }
+  .invite-banner .button { width: 100%; min-height: 44px; }
+  .admin-user-card, .admin-entry-request-card, .admin-platform-member-card { overflow-wrap: anywhere; }
+  .admin-user-action, .admin-user-delete, .admin-entry-request-actions .button { min-height: 44px; }
+}
+/* Clients table → stacked cards on phones */
+@media (max-width: 639px) {
+  .admin-clients-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .admin-clients-table, .admin-clients-table tbody, .admin-clients-table tr, .admin-clients-table td { display: block; width: 100%; }
+  .admin-clients-table tr { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #2f2a3a; border-radius: 12px; background: #121118; }
+  .admin-clients-table td { padding: 5px 0; border: 0; }
+  .admin-client-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-client-actions .button, .admin-clients-compact .admin-client-actions .button { min-height: 42px; width: 100%; }
+  .admin-client-actions .admin-plan-entry-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+  .admin-client-row.admin-client-alert { box-shadow: inset 4px 0 0 #f5c451; }
+  .admin-plan-activity-scroll { overflow-x: auto; }
+}

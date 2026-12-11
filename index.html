@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=26">
+    <link rel="stylesheet" href="styles.css?v=27">
   </head>
   <body>
     <header class="site-header">
@@ -349,6 +349,34 @@
               </div>
               <p class="auth-status" id="admin-clients-status-line" role="status" aria-live="polite"></p>
             </section>
+            <section class="surface-card admin-platform-members-panel" aria-labelledby="admin-members-title">
+              <div class="profile-section-title">
+                <h2 id="admin-members-title">User management</h2>
+                <p>Find users, contact them on WhatsApp, review their latest attachment and block, promote, reposition or delete accounts. Every action is confirmed and audited.</p>
+              </div>
+              <div class="admin-member-filters">
+                <label for="admin-members-search">Search users
+                  <input id="admin-members-search" type="search" autocomplete="off" placeholder="@username, name, e-mail or phone">
+                </label>
+                <label for="admin-members-plan-filter">Filter by state
+                  <select id="admin-members-plan-filter">
+                    <option value="all">All users</option>
+                    <option value="active">Active</option>
+                    <option value="blocked">Blocked</option>
+                    <option value="with_attachment">With attachment</option>
+                  </select>
+                </label>
+              </div>
+              <p class="auth-status admin-members-status" id="admin-members-status" role="status" aria-live="polite"></p>
+              <div class="admin-members-list" id="admin-platform-members" aria-live="polite"></div>
+              <div class="admin-members-pagination">
+                <span id="admin-members-page">—</span>
+                <div>
+                  <button class="button secondary-copy" id="admin-members-previous" type="button" disabled>Previous</button>
+                  <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </section>
           </section>
 
           <section class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0" hidden>
@@ -384,34 +412,6 @@
               </div>
               <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
                 <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
-              </div>
-            </section>
-            <section class="surface-card admin-platform-members-panel" aria-labelledby="admin-members-title">
-              <div class="profile-section-title">
-                <h2 id="admin-members-title">User management</h2>
-                <p>Find users, contact them on WhatsApp, review their latest attachment and block, promote, reposition or delete accounts. Every action is confirmed and audited.</p>
-              </div>
-              <div class="admin-member-filters">
-                <label for="admin-members-search">Search users
-                  <input id="admin-members-search" type="search" autocomplete="off" placeholder="@username, name, e-mail or phone">
-                </label>
-                <label for="admin-members-plan-filter">Filter by state
-                  <select id="admin-members-plan-filter">
-                    <option value="all">All users</option>
-                    <option value="active">Active</option>
-                    <option value="blocked">Blocked</option>
-                    <option value="with_attachment">With attachment</option>
-                  </select>
-                </label>
-              </div>
-              <p class="auth-status admin-members-status" id="admin-members-status" role="status" aria-live="polite"></p>
-              <div class="admin-members-list" id="admin-platform-members" aria-live="polite"></div>
-              <div class="admin-members-pagination">
-                <span id="admin-members-page">—</span>
-                <div>
-                  <button class="button secondary-copy" id="admin-members-previous" type="button" disabled>Previous</button>
-                  <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
-                </div>
               </div>
             </section>
           </section>
