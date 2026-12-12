@@ -1492,7 +1492,16 @@ function setAuthStatus(id, message) {
   document.querySelector(`#${id}`).textContent = message;
 }
 
+function isEmailRateLimitError(error) {
+  return error?.status === 429
+    || error?.code === "over_email_send_rate_limit"
+    || /rate limit|too many requests|security purposes/i.test(error?.message ?? "");
+}
+
 function authErrorMessage(error) {
+  if (isEmailRateLimitError(error)) {
+    return t("Too many confirmation e-mails were requested in a short time (e-mail rate limit exceeded). Please wait a few minutes before trying again, or contact support.");
+  }
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
     return "That username or e-mail is already in use.";
   }
@@ -2575,6 +2584,27 @@ document.querySelectorAll(".show-password").forEach(button => button.addEventLis
 const joinForm = document.querySelector("#join-form");
 const createAccount = joinForm.querySelector('button[type="submit"]');
 const terms = [...document.querySelectorAll(".check-row input")];
+let signupInFlight = false;
+let signupCooldownUntil = 0;
+let signupCooldownTimer = null;
+const createAccountLabel = createAccount.textContent;
+function startSignupCooldown(seconds) {
+  signupCooldownUntil = Date.now() + seconds * 1000;
+  clearInterval(signupCooldownTimer);
+  const tick = () => {
+    const left = Math.ceil((signupCooldownUntil - Date.now()) / 1000);
+    if (left <= 0) {
+      clearInterval(signupCooldownTimer);
+      signupCooldownUntil = 0;
+      createAccount.textContent = createAccountLabel;
+    } else {
+      createAccount.textContent = `${t("Try again in")} ${left}s`;
+    }
+    updateSubmitState();
+  };
+  tick();
+  signupCooldownTimer = setInterval(tick, 1000);
+}
 function updateSubmitState() {
   const termsAccepted = terms.every(input => input.checked);
   const inputsValid = [...joinForm.querySelectorAll("input, select")].every(input => input.validity.valid);
@@ -2584,7 +2614,8 @@ function updateSubmitState() {
     && password === joinForm.elements.confirmPassword.value;
   const contactsValid = (!joinForm.elements.phone.value.trim() || joinForm.elements.phoneCountry.value)
     && (!joinForm.elements.whatsapp.value.trim() || joinForm.elements.whatsappCountry.value);
-  const ready = termsAccepted && inputsValid && passwordValid && contactsValid;
+  const ready = termsAccepted && inputsValid && passwordValid && contactsValid
+    && !signupInFlight && Date.now() >= signupCooldownUntil;
 
   createAccount.disabled = !ready;
   createAccount.classList.toggle("ready", ready);
@@ -2606,6 +2637,7 @@ updateSigninSubmitState();
 
 joinForm.addEventListener("submit", event => {
   event.preventDefault();
+  if (signupInFlight || Date.now() < signupCooldownUntil) return;
   if (!supabaseClient) {
     showToast("Connect Supabase before creating an account.");
     return;
@@ -2631,7 +2663,10 @@ joinForm.addEventListener("submit", event => {
     return;
   }
   const formData = new FormData(joinForm);
+  signupInFlight = true;
   createAccount.disabled = true;
+  createAccount.setAttribute("aria-busy", "true");
+  createAccount.textContent = t("Creating your account…");
   setAuthStatus("signup-status", "Creating your account…");
   supabaseClient.auth.signUp({
     email: String(formData.get("email")).trim(),
@@ -2672,7 +2707,11 @@ joinForm.addEventListener("submit", event => {
     console.error("Account creation failed.", error);
     setAuthStatus("signup-status", authErrorMessage(error));
     showToast(`Could not create your account: ${authErrorMessage(error)}`);
+    if (isEmailRateLimitError(error)) startSignupCooldown(60);
   }).finally(() => {
+    signupInFlight = false;
+    createAccount.removeAttribute("aria-busy");
+    if (!signupCooldownUntil) createAccount.textContent = createAccountLabel;
     updateSubmitState();
   });
 });
