@@ -1055,3 +1055,10 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
   .admin-client-row.admin-client-alert { box-shadow: inset 4px 0 0 #f5c451; }
   .admin-plan-activity-scroll { overflow-x: auto; }
 }
+
+/* Sequential waterfall: one center filling at a time */
+.center-status-pill.filling { border-color: #3f8a52; color: #c5f0cc; background: #12261a; }
+.center-status-pill.waiting_turn { border-color: #514222; color: #e3c36f; background: #1b170d; }
+.center-status-pill.completed { border-color: #6a4fa3; color: #e1d2ff; background: #241a36; }
+.parallel-center-card.state-waiting_turn:not(.selected) { opacity: .78; }
+.parallel-center-card.state-filling { box-shadow: 0 0 0 1px #3f8a52 inset; }

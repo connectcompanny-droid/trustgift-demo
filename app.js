@@ -141,12 +141,25 @@ function formatBeneficiaryUniqueId(rawId) {
   return cleaned || t("Unassigned");
 }
 
+// Sequential waterfall: exactly one center per table is "filling" (1 -> 2 -> 3 -> 1 ...).
 function getNextOpenCenterIndex(centers) {
+  const fillingIndex = centers.findIndex(center => center.sequenceState === "filling");
+  if (fillingIndex >= 0) return fillingIndex;
   const nextOpenIndex = centers.findIndex(center => center.entriesThisCycle < boardPositionCount);
   return nextOpenIndex < 0 ? 0 : nextOpenIndex;
 }
 
+function normalizeSequenceState(remoteCenter, centerNumber, activeCenterNumber) {
+  const declared = remoteCenter.sequence_state;
+  if (declared === "filling" || declared === "waiting_turn" || declared === "completed") return declared;
+  if (Number(remoteCenter.entries_this_cycle) >= boardPositionCount) return "completed";
+  return centerNumber === activeCenterNumber ? "filling" : "waiting_turn";
+}
+
 function buildParallelCentersFromRemote(remote) {
+  const activeCenterNumber = Number(remote?.active_center_number) || (Array.isArray(remote?.centers)
+    ? (remote.centers.find(c => Number(c.entries_this_cycle) < boardPositionCount)?.center_number ?? 1)
+    : 1);
   if (!Array.isArray(remote?.centers) || remote.centers.length !== parallelCenterCount) {
     throw new Error(t("Parallel centers are unavailable. Apply the latest Supabase migration and refresh."));
   }
@@ -190,6 +203,7 @@ function buildParallelCentersFromRemote(remote) {
       centerId: remoteCenter.beneficiary_unique_id || formatBeneficiaryUniqueId(remoteCenter.center_user_id),
       cycleNumber: Number(remoteCenter.cycle_number ?? (Number(remoteCenter.completed_cycles) + 1)),
       cycleStatus: remoteCenter.cycle_status === "awaiting_beneficiary" ? "awaiting_beneficiary" : "open",
+      sequenceState: normalizeSequenceState(remoteCenter, centerIndex + 1, activeCenterNumber),
       validatedDonors,
       nextEligibleBeneficiary: remoteCenter.next_eligible_beneficiary ?? "",
       giftsReceivedCount: remoteCenter.gifts_received_count,
@@ -340,7 +354,7 @@ async function loadBoardsState() {
         .filter(position => position.username)
         .map(position => position.username),
       centers,
-      activeCenterIndex: 0,
+      activeCenterIndex: getNextOpenCenterIndex(centers),
       fifoQueue: primaryCenter.fifoQueue,
       completedCycles: primaryCenter.completedCycles,
       centerPoints: primaryCenter.centerPoints,
@@ -550,10 +564,10 @@ function renderParallelCentersOverview(table) {
   return `<section class="parallel-centers-panel" aria-label="${t("3 Active Centers")}">
     <div class="parallel-centers-header">
       <div>
-        <h4>${t("3 Active Centers")} · ${t("Parallel system")}</h4>
-        <p>${t("Select a center to inspect its 10 numbered positions and FIFO queue.")}</p>
+        <h4>${t("3 Active Centers")} · ${t("Sequential queue")}</h4>
+        <p>${t("Sequential queue: Center 1 fills completely before Center 2, then Center 3.")}</p>
       </div>
-      <span class="parallel-center-badge">${centers.length}/${parallelCenterCount} ${t("Active")}</span>
+      <span class="parallel-center-badge">${t("Filling now")}: CENTER ${(centers.find(c => c.sequenceState === "filling") || centers[0]).centerNumber}</span>
     </div>
     <div class="parallel-centers-grid" role="tablist">
       ${centers.map((center, idx) => {
@@ -567,10 +581,10 @@ function renderParallelCentersOverview(table) {
           role="tab"
           aria-selected="${isSelected}"
           data-select-center="${idx}"
-          class="parallel-center-card ${isSelected ? "selected" : ""}">
+          class="parallel-center-card state-${center.sequenceState} ${isSelected ? "selected" : ""}">
           <div class="parallel-center-top">
             <strong>CENTER ${center.centerNumber}</strong>
-            <span class="center-status-pill">${t("Active")}</span>
+            <span class="center-status-pill ${center.sequenceState}">${center.sequenceState === "filling" ? t("Filling now") : center.sequenceState === "completed" ? t("Completed") : t("Waiting turn")}</span>
           </div>
           <div class="parallel-center-beneficiary" data-i18n-ignore>${center.centerUser || t("Awaiting assignment")}</div>
           <small class="parallel-center-id" data-i18n-ignore>${center.centerId}</small>
@@ -596,7 +610,7 @@ function renderFifoQueueSection(center) {
       <span>${t("Total members")}: <strong>${queueItems.length}</strong></span>
     </div>
     <p class="fifo-next-member">${t("Next eligible beneficiary")}: <strong data-i18n-ignore>${nextEligible === t("Pending") ? nextEligible : `@${nextEligible}`}</strong></p>
-    <p class="fifo-rule-note">${t("When this center reaches 10 validated donors its cycle closes and the next eligible beneficiary opens a new cycle at 0/10. The other two centers are not affected.")}</p>
+    <p class="fifo-rule-note">${t("When this center reaches 10 validated donors its cycle closes, the next eligible beneficiary opens a new cycle at 0/10 and the next center in the sequence starts filling.")}</p>
     ${queueItems.length
       ? `<ol class="fifo-queue-list">${queueItems.map(item => {
           const meta = getPositionStatusMeta(item.status);
