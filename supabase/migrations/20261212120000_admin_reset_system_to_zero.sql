@@ -12,6 +12,7 @@
 --   member_payment_methods, payment_intents/provider events, admin_audit_log (a 'reset_system' row is added),
 --   and the files in Storage (support-attachments): SQL must not delete storage objects, so uploaded proof
 --   files stay orphaned in the bucket and can be removed from the Supabase dashboard if desired.
+-- DELETE/UPDATE carry an explicit WHERE (Supabase enforces a WHERE clause on them).
 -- The administrator's own session and account are never affected.
 
 alter table public.admin_audit_log drop constraint if exists admin_audit_log_action_check;
@@ -54,15 +55,15 @@ begin
   alter table public.plan_queue_members disable trigger plan_queue_members_guard;
   alter table public.plan_center_audit disable trigger plan_center_audit_no_change;
 
-  delete from public.board_events;
+  delete from public.board_events where true;
   get diagnostics v_events = row_count;
-  delete from public.board_entries;
+  delete from public.board_entries where true;
   get diagnostics v_entries = row_count;
-  delete from public.plan_queue_members;
+  delete from public.plan_queue_members where true;
   get diagnostics v_queue = row_count;
-  delete from public.plan_center_audit;
+  delete from public.plan_center_audit where true;
   get diagnostics v_audit = row_count;
-  delete from public.plan_activity_events;
+  delete from public.plan_activity_events where true;
   get diagnostics v_activity = row_count;
 
   alter table public.plan_queue_members enable trigger plan_queue_members_guard;
@@ -74,7 +75,8 @@ begin
       entries_this_cycle = 0,
       completed_cycles = 0,
       center_points = 0,
-      updated_at = now();
+      updated_at = now()
+  where true;
 
   update public.plan_boards
   set center_user_id = null,
@@ -84,7 +86,8 @@ begin
       center_points = 0,
       active_center_number = 1,
       is_unlocked = (plan_key = 'bronze'),
-      updated_at = now();
+      updated_at = now()
+  where true;
 
   insert into public.admin_audit_log (admin_id, action, details)
   values (
