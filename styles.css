@@ -1062,3 +1062,64 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 .center-status-pill.completed { border-color: #6a4fa3; color: #e1d2ff; background: #241a36; }
 .parallel-center-card.state-waiting_turn:not(.selected) { opacity: .78; }
 .parallel-center-card.state-filling { box-shadow: 0 0 0 1px #3f8a52 inset; }
+
+/* Permanent FIFO queue */
+.fifo-permanent-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.fifo-permanent-list .fifo-queue-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; padding: 11px 13px; border: 1px solid #2f2a3a; border-radius: 12px; background: #121118; }
+.fifo-permanent-list .fifo-order { color: #dec67b; font-weight: 800; }
+.fifo-permanent-list strong { overflow-wrap: anywhere; }
+.fifo-assigned-center { color: #a8a2b6; font-size: 11px; }
+.fifo-queue-item.current-member-position { border-color: #8c69c2; background: #1a1428; }
+.position-status-tag.fifo-center { color: #1d1500; background: #f5c451; }
+.position-status-tag.fifo-next { color: #e1d2ff; background: #392650; border: 1px solid #8c69c2; }
+.position-status-tag.fifo-inline { color: #c5f0cc; background: #12261a; }
+.position-status-tag.fifo-completed { color: #cfc9db; background: #26232e; }
+.position-status-tag.fifo-removed { color: #ffb8bc; background: #32191c; }
+.fifo-queue-item.fifo-completed { opacity: .82; }
+.completed-centers-panel, .member-queue-panel, .admin-center-history { margin: 14px 0; padding: 14px; border: 1px solid #2f2a3a; border-radius: 14px; background: #100f15; }
+.completed-centers-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.completed-centers-list summary { display: flex; flex-wrap: wrap; gap: 6px 12px; cursor: pointer; }
+.completed-centers-list ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.member-queue-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+.member-queue-facts div { padding: 10px 12px; border: 1px solid #2e2938; border-radius: 10px; background: #111015; }
+.member-queue-facts dt { color: #9992a4; font-size: 11px; }
+.member-queue-facts dd { margin: 4px 0 0; color: #f3e6b3; font-weight: 800; }
+.member-queue-details { margin: 8px 0; }
+.member-queue-details ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.member-queue-disclaimer { margin: 12px 0 0; color: #b9b3c5; font-size: 12px; line-height: 1.5; }
+@media (max-width: 639px) {
+  .fifo-permanent-list .fifo-queue-item { grid-template-columns: auto minmax(0, 1fr); }
+  .fifo-permanent-list .position-status-tag { justify-self: start; grid-column: 1 / -1; }
+}
+
+/* Dashboard: invited members */
+.dashboard-referrals { margin: 18px 0; padding: 18px; }
+.dashboard-referrals-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; margin: 0 0 12px; }
+.dashboard-referrals-heading h2 { margin: 0 0 4px; font-size: 20px; }
+.dashboard-referrals-heading p { margin: 0; color: #b9b3c5; font-size: 13px; }
+.dashboard-referrals-counters { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard-referrals-counters span { padding: 7px 12px; border: 1px solid #2f2a3a; border-radius: 12px; background: #121118; color: #b9b3c5; font-size: 12px; }
+.dashboard-referrals-counters strong { color: #dec67b; font-size: 17px; margin-right: 4px; }
+.dashboard-referrals-link { margin: 0 0 12px; }
+.dashboard-referrals-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 12px; }
+.ref-filter { min-height: 38px; padding: 7px 14px; border: 1px solid #383340; border-radius: 999px; color: #d9d3e6; background: #121118; font: inherit; font-size: 12px; cursor: pointer; }
+.ref-filter.active { border-color: #8c69c2; color: #fff; background: #392650; }
+.dashboard-referrals-search input { min-height: 40px; min-width: 220px; padding: 8px 12px; border: 1px solid #383340; border-radius: 10px; color: #eeeaf4; background: #09090c; font: inherit; }
+.dashboard-referrals-list { display: grid; gap: 8px; }
+.referral-progress-row { display: grid; grid-template-columns: minmax(0, 1.2fr) auto auto; align-items: center; gap: 8px 12px; padding: 12px 14px; border: 1px solid #2f2a3a; border-radius: 12px; background: #121118; }
+.referral-progress-identity { display: grid; min-width: 0; }
+.referral-progress-identity strong { overflow-wrap: anywhere; }
+.referral-progress-identity small, .referral-progress-detail { color: #a8a2b6; font-size: 11.5px; }
+.referral-progress-detail { grid-column: 1 / -1; }
+.referral-badge { padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.referral-badge.ok, .referral-badge.pay-confirmed { color: #052e16; background: #4ade80; }
+.referral-badge.wait, .referral-badge.pay-pending { color: #2a1a00; background: #fbbf24; }
+.referral-badge.pay-none { color: #cfc9db; background: #26232e; }
+.referral-badge.pay-rejected { color: #fff; background: #b91c1c; }
+@media (max-width: 639px) {
+  .referral-progress-row { grid-template-columns: 1fr; }
+  .referral-badge { justify-self: start; white-space: normal; }
+  .dashboard-referrals-search, .dashboard-referrals-search input { width: 100%; min-width: 0; }
+  .dashboard-referrals-search input { font-size: 16px; min-height: 44px; }
+}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

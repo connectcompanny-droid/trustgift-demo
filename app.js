@@ -51,6 +51,10 @@ function createEmptyTable() {
     centerPoints: 0,
     myEntryRequest: null,
     myPosition: null,
+    fifoAll: [],
+    fifoTotal: 0,
+    completedCenters: [],
+    member: null,
     history: []
   };
 }
@@ -71,6 +75,10 @@ function formatNumber(value) {
     minimumFractionDigits: numericValue % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2
   }).format(numericValue);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
 function formatTimestamp(timestamp) {
@@ -361,6 +369,31 @@ async function loadBoardsState() {
       myContribution: remote.my_contribution,
       myCredits: remote.my_credits,
       myEntryRequest: remote?.my_entry_request ?? null,
+      fifoAll: (Array.isArray(remote.fifo_queue) ? remote.fifo_queue : []).map(item => ({
+        queueNumber: Number(item.queue_number),
+        username: String(item.username ?? ""),
+        roleStatus: String(item.role_status ?? "in_line"),
+        assignedCenter: item.assigned_center === null || item.assigned_center === undefined ? null : Number(item.assigned_center),
+        assignedCycle: item.assigned_cycle === null || item.assigned_cycle === undefined ? null : Number(item.assigned_cycle),
+        isCurrentUser: item.is_current_user === true
+      })),
+      fifoTotal: Number(remote.fifo_total ?? (Array.isArray(remote.fifo_queue) ? remote.fifo_queue.length : 0)),
+      completedCenters: Array.isArray(remote.completed_centers) ? remote.completed_centers.map(item => ({
+        centerNumber: Number(item.center_number),
+        cycleNumber: Number(item.cycle_number),
+        beneficiary: String(item.beneficiary ?? ""),
+        receivedPoints: Number(item.received_points ?? 0),
+        completedAt: Number(item.completed_at ?? 0),
+        donors: Array.isArray(item.donors) ? item.donors : []
+      })) : [],
+      member: remote.member && typeof remote.member === "object" ? {
+        queueNumber: remote.member.permanent_queue_number ?? null,
+        status: remote.member.status ?? null,
+        assignedCenter: remote.member.assigned_center ?? null,
+        donationsSent: Array.isArray(remote.member.donations_sent) ? remote.member.donations_sent : [],
+        donationsReceived: Array.isArray(remote.member.donations_received) ? remote.member.donations_received : [],
+        transactions: Array.isArray(remote.member.transactions) ? remote.member.transactions : []
+      } : null,
       myPosition: remote?.my_position
         ? {
           cycleNumber: Number(remote.my_position.cycle_number),
@@ -393,14 +426,11 @@ function renderBoardHistory(table) {
   return `<ol class="demo-history-list">${[...table.history].reverse().map(event => {
     let message;
     if (event.type === "entry") {
-      message = t("Entry {order} of cycle {cycle}: {participant} joined CENTER {centerNumber}; sent {sent}; {center} received {received}.", {
+      message = t("Entry {order} of cycle {cycle}: {participant} joined CENTER {centerNumber}.", {
         order: event.order,
         cycle: event.cycle,
         participant: event.participant,
-        centerNumber: event.centerNumber,
-        sent: formatNumber(event.sentPoints),
-        center: event.center || t("Unassigned"),
-        received: formatNumber(event.receivedPoints)
+        centerNumber: event.centerNumber
       });
     } else if (event.type === "advance") {
       message = t("Next board unlocked for {user}: {board}.", {
@@ -408,11 +438,10 @@ function renderBoardHistory(table) {
         user: event.user
       });
     } else {
-      message = t("Cycle {cycle} complete: {previous} left the center; {next} is now the center. Total credited: {total}.", {
+      message = t("Cycle {cycle} complete: {previous} left the center; {next} is now the center.", {
         cycle: event.cycle,
         previous: event.previousCenter || t("Unassigned"),
-        next: event.nextCenter || t("Unassigned"),
-        total: formatNumber(event.totalPoints)
+        next: event.nextCenter || t("Unassigned")
       });
     }
     return `<li><time>${formatTimestamp(event.timestamp)}</time><span>${message}</span></li>`;
@@ -482,13 +511,11 @@ function renderDashboardSummary() {
 
   const activeBoardCount = boardState.tables.filter(table => table.isUnlocked).length;
   const totalContribution = boardState.tables.reduce((total, table) => total + table.myContribution, 0);
-  const totalCredits = boardState.tables.reduce((total, table) => total + table.myCredits, 0);
   document.querySelector("#dashboard-active-boards").textContent = String(activeBoardCount);
   document.querySelector("#dashboard-active-boards-note").textContent = t("{count} locked", {
     count: levels.length - activeBoardCount
   });
   document.querySelector("#dashboard-contributions").textContent = formatNumber(totalContribution);
-  document.querySelector("#dashboard-credits").textContent = formatNumber(totalCredits);
 
   const nextBoardIndex = boardState.unlockedThrough + 1;
   const progressValue = document.querySelector("#dashboard-next-progress");
@@ -592,7 +619,7 @@ function renderParallelCentersOverview(table) {
           <div class="parallel-center-meta">
             <span>${t("Cycle {number}", { number: center.cycleNumber })} · ${center.cycleStatus === "awaiting_beneficiary" ? t("Awaiting beneficiary") : t("Cycle open")}</span>
             <span>${t("{count}/10 validated donors", { count: center.validatedDonors })}</span>
-            <span>${t("{count} gifts", { count: center.giftsReceivedCount })} · ${formatNumber(center.centerPoints)}</span>
+            <span>${t("{count} gifts", { count: center.giftsReceivedCount })}</span>
           </div>
         </button>`;
       }).join("")}
@@ -600,27 +627,83 @@ function renderParallelCentersOverview(table) {
   </section>`;
 }
 
-function renderFifoQueueSection(center) {
-  const queueItems = center.fifoQueue;
-  const nextEligible = center.nextEligibleBeneficiary || t("Pending");
+function fifoStatusMeta(item) {
+  switch (item.roleStatus) {
+    case "center":
+      return { cssClass: "fifo-center", label: t("Center") };
+    case "next_in_line":
+      return { cssClass: "fifo-next", label: t("Next in line (#{number})", { number: item.queueNumber }) };
+    case "completed":
+      return { cssClass: "fifo-completed", label: t("Completed") };
+    case "removed":
+      return { cssClass: "fifo-removed", label: t("Removed") };
+    default:
+      return { cssClass: "fifo-inline", label: `✓ ${t("In line")}` };
+  }
+}
 
-  return `<section class="fifo-queue-panel" aria-label="${t("FIFO Waiting Queue")}">
+function renderFifoListHtml(items) {
+  if (!items.length) return `<p class="empty-copy">${t("No members waiting in queue yet.")}</p>`;
+  return `<ol class="fifo-queue-list fifo-permanent-list">${items.map(item => {
+    const meta = fifoStatusMeta(item);
+    const centerTag = item.assignedCenter ? `<small class="fifo-assigned-center">${t("Center {number}", { number: item.assignedCenter })}</small>` : "";
+    return `<li class="fifo-queue-item ${meta.cssClass} ${item.isCurrentUser ? "current-member-position" : ""}">
+      <span class="fifo-order">#${item.queueNumber}</span>
+      <strong data-i18n-ignore>@${escapeHtml(item.username)}${item.isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
+      ${centerTag}
+      <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
+    </li>`;
+  }).join("")}</ol>`;
+}
+
+function renderFifoQueueSection(table) {
+  return `<section class="fifo-queue-panel" aria-label="${t("FIFO Queue")}">
     <div class="fifo-queue-header">
-      <h4>${t("FIFO Waiting Queue")}</h4>
-      <span>${t("Total members")}: <strong>${queueItems.length}</strong></span>
+      <h4>${t("FIFO Queue ({total} members)", { total: table.fifoTotal })}</h4>
     </div>
-    <p class="fifo-next-member">${t("Next eligible beneficiary")}: <strong data-i18n-ignore>${nextEligible === t("Pending") ? nextEligible : `@${nextEligible}`}</strong></p>
-    <p class="fifo-rule-note">${t("When this center reaches 10 validated donors its cycle closes, the next eligible beneficiary opens a new cycle at 0/10 and the next center in the sequence starts filling.")}</p>
-    ${queueItems.length
-      ? `<ol class="fifo-queue-list">${queueItems.map(item => {
-          const meta = getPositionStatusMeta(item.status);
-          return `<li class="fifo-queue-item ${meta.cssClass} ${item.isCurrentUser ? "current-member-position" : ""}">
-            <span class="fifo-order">#${item.order}</span>
-            <strong data-i18n-ignore>@${item.username}${item.isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
-            <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
-          </li>`;
-        }).join("")}</ol>`
-      : `<p class="empty-copy">${t("No members waiting in queue yet.")}</p>`}
+    <p class="fifo-rule-note">${t("Queue numbers are permanent. When a center completes, no member is removed: completed members stay listed as Completed and the queue keeps advancing.")}</p>
+    ${renderFifoListHtml(table.fifoAll)}
+  </section>`;
+}
+
+function renderCompletedCentersHtml(table, showAmounts = false) {
+  if (!table.completedCenters.length) return `<p class="empty-copy">${t("No completed centers yet.")}</p>`;
+  return `<ul class="completed-centers-list">${table.completedCenters.map(item => `<li>
+    <details>
+      <summary><strong>${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}</strong>
+        <span data-i18n-ignore>@${escapeHtml(item.beneficiary || "—")}</span>
+        ${showAmounts ? `<span>${formatNumber(item.receivedPoints)}</span>` : ""}
+        <time>${item.completedAt ? formatTimestamp(item.completedAt) : ""}</time></summary>
+      <ol>${item.donors.map(donor => `<li><span>${t("Place #{number}", { number: donor.place_number })}</span> <span data-i18n-ignore>@${escapeHtml(donor.username)}</span></li>`).join("")}</ol>
+    </details>
+  </li>`).join("")}</ul>`;
+}
+
+function renderMemberPanel(table) {
+  const member = table.member;
+  if (!member || member.queueNumber === null || member.queueNumber === undefined) return "";
+  const statusLabel = fifoStatusMeta({ roleStatus: member.status, queueNumber: member.queueNumber }).label;
+  const money = value => formatNumber(value);
+  const when = value => value ? formatTimestamp(new Date(value).getTime()) : "—";
+  const statusName = { pending: "Pending", confirmed: "Confirmed", rejected: "Rejected" };
+  return `<section class="member-queue-panel" aria-label="${t("Your queue record")}">
+    <h4>${t("Your queue record")}</h4>
+    <dl class="member-queue-facts">
+      <div><dt>${t("Permanent Queue #")}</dt><dd>#${member.queueNumber}</dd></div>
+      <div><dt>${t("Current Queue Position")}</dt><dd>${statusLabel}</dd></div>
+      <div><dt>${t("Assigned Center")}</dt><dd>${member.assignedCenter ? t("Center {number}", { number: member.assignedCenter }) : "—"}</dd></div>
+      <div><dt>${t("Current Status")}</dt><dd>${statusLabel}</dd></div>
+    </dl>
+    <details class="member-queue-details"><summary>${t("Donation History")} (${member.donationsSent.length})</summary>
+      ${member.donationsSent.length ? `<ul>${member.donationsSent.map(item => `<li><time>${when(item.confirmed_at)}</time> <strong>${money(item.amount)}</strong> ${item.center_number ? `· ${t("Center {number}", { number: item.center_number })}` : ""}</li>`).join("")}</ul>` : `<p class="empty-copy">${t("No records yet.")}</p>`}
+    </details>
+    <details class="member-queue-details"><summary>${t("Received Donation History")} (${member.donationsReceived.length})</summary>
+      ${member.donationsReceived.length ? `<ul>${member.donationsReceived.map(item => `<li><time>${when(item.received_at)}</time> <span data-i18n-ignore>@${escapeHtml(item.from)}</span> · ${t("Center {number}", { number: item.center_number })}</li>`).join("")}</ul>` : `<p class="empty-copy">${t("No records yet.")}</p>`}
+    </details>
+    <details class="member-queue-details"><summary>${t("Transaction Records")} (${member.transactions.length})</summary>
+      ${member.transactions.length ? `<ul>${member.transactions.map(item => `<li><time>${when(item.requested_at)}</time> <strong>${money(item.amount)}</strong> · ${t(statusName[item.status] || "Pending")}${item.confirmed_at ? ` · ${when(item.confirmed_at)}` : ""}</li>`).join("")}</ul>` : `<p class="empty-copy">${t("No records yet.")}</p>`}
+    </details>
+    <p class="member-queue-disclaimer">${t("Contributions are voluntary gifts between members. There is no promise of guaranteed financial return or automatic payment for joining or referring someone.")}</p>
   </section>`;
 }
 
@@ -635,8 +718,6 @@ function renderTablesNow() {
     const table = boardState.tables[index];
     const unlocked = table.isUnlocked;
     const entryPoints = formatPoints(level.amount);
-    const centerReward = formatPoints(level.received);
-    const pointsPerEntry = centerReward / boardPositionCount;
     const nextTableCopy = index < levels.length - 1
       ? t("One approved entry unlocks the next table.")
       : t("This is the final configured table.");
@@ -651,12 +732,7 @@ function renderTablesNow() {
           ${centerSummaryRows}
           <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardPositionCount}</strong></div>
           <div><span>${t("Gifts received")}</span><strong>${table.giftsReceivedCount}</strong></div>
-          <div><span>${t("Received this cycle")}</span><strong>${formatNumber(table.centerPoints)}</strong></div>
           <div><span>${t("Completed cycles")}</span><strong>${table.completedCycles}</strong></div>
-          <p>${t("Each of the 10 positions credits {share} to the center (total {total}).", {
-            share: formatNumber(pointsPerEntry),
-            total: formatNumber(centerReward)
-          })}</p>
           <p>${nextTableCopy}</p>
         </div>`
       : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
@@ -989,16 +1065,17 @@ function renderBoard(index) {
       <span>${t("BENEFICIARY AT THE CENTER")} · CENTER ${activeCenter.centerNumber}</span>
       <strong data-i18n-ignore>${centerBeneficiary}</strong>
       <small class="beneficiary-unique-id" data-i18n-ignore>${t("Unique ID")}: ${centerBeneficiaryId}</small>
-      <p>${t("Gifts received")}: <strong>${giftsReceivedCount}</strong> · ${t("Received this cycle")}: ${formatNumber(activeCenter.centerPoints)} · ${t("Total for this table")}: ${formatNumber(level.received)}</p>
+      <p>${t("Gifts received")}: <strong>${giftsReceivedCount}</strong></p>
     </section>
     <div class="demo-board-summary" role="status">
       <span>${t("{count}/10 positions filled", { count: activeCenter.entriesThisCycle })}</span>
       <span>${t("Gifts received")}: ${giftsReceivedCount}</span>
-      <span>${t("Received this cycle")}: ${formatNumber(activeCenter.centerPoints)}</span>
       <span>${t("Completed cycles")}: ${activeCenter.completedCycles}</span>
     </div>
     ${tenPositionsSection}
-    ${renderFifoQueueSection(activeCenter)}
+    ${renderMemberPanel(table)}
+    ${renderFifoQueueSection(table)}
+    <section class="completed-centers-panel"><h4>${t("Completed Centers")}</h4>${renderCompletedCentersHtml(table)}</section>
     ${joinSection}
     <details class="demo-history">
       <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
@@ -1318,6 +1395,9 @@ function setSignedOutView() {
   document.querySelector("#referral-link").textContent = "Sign in to view your referral link";
   document.querySelector("#referrals-link").textContent = "Sign in to view your invite link";
   document.querySelector("#dashboard-directs").textContent = "—";
+  referralProgressCache = [];
+  renderDashboardReferrals();
+  document.querySelector("#dashboard-referral-link-mirror").textContent = "Sign in to view your referral link";
   document.querySelector("#gifts-referral-count").textContent = "0";
   document.querySelector("#referrals-total").textContent = "0";
   document.querySelector("#referrals-active").textContent = "0";
@@ -1351,11 +1431,13 @@ async function loadProfile(user) {
   const [
     { data: referralStats, error: referralStatsError },
     { data: referrals, error: referralsError },
+    { data: referralProgress, error: referralProgressError },
     { data: contacts, error: contactsError },
     { data: methods, error: methodsError }
   ] = await Promise.all([
     supabaseClient.rpc("my_referral_stats"),
     supabaseClient.rpc("my_referrals"),
+    supabaseClient.rpc("my_referral_progress"),
     supabaseClient.from("profile_contacts").select("*").eq("user_id", user.id).maybeSingle(),
     supabaseClient.from("member_payment_methods")
       .select("id, method_type, currency, display_label, status, is_default")
@@ -1365,6 +1447,7 @@ async function loadProfile(user) {
   ]);
   if (referralStatsError) throw referralStatsError;
   if (referralsError) throw referralsError;
+  if (referralProgressError) throw referralProgressError;
   if (contactsError) throw contactsError;
   if (methodsError) throw methodsError;
 
@@ -1385,6 +1468,8 @@ async function loadProfile(user) {
   document.querySelector("#referrals-inactive").textContent = String(totalReferrals - activeReferrals);
   referralsCache = referrals ?? [];
   renderReferralList();
+  referralProgressCache = referralProgress ?? [];
+  renderDashboardReferrals();
   document.querySelector("#profile-info-form").elements.firstName.value = profile.first_name;
   document.querySelector("#profile-info-form").elements.lastName.value = profile.last_name;
   document.querySelector("#profile-info-form").elements.username.value = profile.username;
@@ -1402,6 +1487,7 @@ async function loadProfile(user) {
   const referralUrl = buildPublicAppUrl({ ref: profile.referral_code }, "join");
   document.querySelector("#referral-link").textContent = referralUrl.toString();
   document.querySelector("#referrals-link").textContent = referralUrl.toString();
+  document.querySelector("#dashboard-referral-link-mirror").textContent = referralUrl.toString();
 }
 
 async function applySession(session) {
@@ -1658,6 +1744,92 @@ document.querySelector(".secondary-copy").addEventListener("click", async event 
     showToast("Referral link copied to clipboard.");
   } catch {
     showToast("Could not copy the referral link.");
+  }
+});
+
+let referralProgressCache = [];
+let referralProgressFilter = "all";
+
+function renderDashboardReferrals() {
+  const list = document.querySelector("#dashboard-referrals-list");
+  if (!list) return;
+  const query = (document.querySelector("#dashboard-referrals-search")?.value ?? "").trim().replace(/^@/, "").toLowerCase();
+  const all = referralProgressCache;
+  const joined = all.filter(item => item.is_joined_confirmed).length;
+  const paid = all.filter(item => item.payment_confirmed).length;
+  document.querySelector("#dashboard-ref-total").textContent = String(all.length);
+  document.querySelector("#dashboard-ref-joined").textContent = String(joined);
+  document.querySelector("#dashboard-ref-paid").textContent = String(paid);
+  document.querySelector("#dashboard-ref-awaiting").textContent = String(all.length - paid);
+
+  const rows = all.filter(item => {
+    if (query && !String(item.username).toLowerCase().includes(query)) return false;
+    if (referralProgressFilter === "entered") return item.is_joined_confirmed;
+    if (referralProgressFilter === "paid") return item.payment_confirmed;
+    if (referralProgressFilter === "awaiting") return !item.payment_confirmed;
+    return true;
+  });
+  list.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-copy";
+    empty.textContent = t(all.length ? "No invited members match this filter." : "No invited members yet. Share your referral link.");
+    list.append(empty);
+    return;
+  }
+  rows.forEach(item => {
+    const row = document.createElement("article");
+    row.className = "referral-progress-row";
+    const identity = document.createElement("div");
+    identity.className = "referral-progress-identity";
+    const name = document.createElement("strong");
+    name.dataset.i18nIgnore = "";
+    name.textContent = `@${item.username}`;
+    const when = document.createElement("small");
+    when.textContent = `${t("Registered")}: ${formatTimestamp(new Date(item.joined_at).getTime())}`;
+    identity.append(name, when);
+
+    const entered = document.createElement("span");
+    entered.className = `referral-badge ${item.is_joined_confirmed ? "ok" : "wait"}`;
+    entered.textContent = item.is_joined_confirmed ? `✓ ${t("Joined · e-mail confirmed")}` : t("Awaiting confirmation");
+
+    const payment = document.createElement("span");
+    const status = ["confirmed", "pending", "rejected"].includes(item.entry_status) ? item.entry_status : "none";
+    payment.className = `referral-badge pay-${status}`;
+    payment.textContent = status === "confirmed" ? `✓ ${t("Payment confirmed")}`
+      : status === "pending" ? t("Payment pending")
+      : status === "rejected" ? t("Payment rejected")
+      : t("No payment confirmed yet");
+    row.append(identity, entered, payment);
+
+    if (status === "confirmed") {
+      const detail = document.createElement("small");
+      detail.className = "referral-progress-detail";
+      detail.dataset.i18nIgnore = "";
+      detail.textContent = `${item.confirmed_plan_name} · ${formatNumber(item.confirmed_amount)}${item.payment_confirmed_at ? ` · ${formatTimestamp(new Date(item.payment_confirmed_at).getTime())}` : ""}`;
+      row.append(detail);
+    }
+    list.append(row);
+  });
+}
+
+document.querySelectorAll(".ref-filter").forEach(button => button.addEventListener("click", () => {
+  referralProgressFilter = button.dataset.refFilter;
+  document.querySelectorAll(".ref-filter").forEach(other => {
+    other.classList.toggle("active", other === button);
+    other.setAttribute("aria-pressed", String(other === button));
+  });
+  renderDashboardReferrals();
+}));
+document.querySelector("#dashboard-referrals-search")?.addEventListener("input", renderDashboardReferrals);
+document.querySelector("#dashboard-referral-copy")?.addEventListener("click", async () => {
+  const link = document.querySelector("#referral-link").textContent;
+  if (!/^https?:/.test(link)) return;
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast(t("Referral link copied."));
+  } catch {
+    showToast(t("Could not copy the referral link."));
   }
 });
 
@@ -3276,6 +3448,17 @@ function renderAdminCenterSummary() {
       centers.append(card);
     });
     plan.append(centers);
+    const completedBlock = document.createElement("section");
+    completedBlock.className = "admin-center-history";
+    const activeCenters = table.centers.filter(center => center.sequenceState !== "completed");
+    completedBlock.innerHTML = `<h4>${t("Active & Pending Centers")}</h4>
+      <p>${activeCenters.map(center => `${t("Center {number}", { number: center.centerNumber })}: ${center.sequenceState === "filling" ? t("Filling now") : t("Waiting turn")} (${center.entriesThisCycle}/${boardPositionCount})`).join(" · ")}</p>
+      <h4>${t("Completed Centers")} (${table.completedCenters.length})</h4>
+      ${renderCompletedCentersHtml(table, true)}
+      <details class="admin-fifo-full"><summary>${t("FIFO Queue ({total} members)", { total: table.fifoTotal })} · ${t("Complete Member History")}</summary>
+        ${renderFifoListHtml(table.fifoAll)}
+      </details>`;
+    plan.append(completedBlock);
     summary.append(plan);
   });
 }

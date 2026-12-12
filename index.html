@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=28">
+    <link rel="stylesheet" href="styles.css?v=30">
   </head>
   <body>
     <header class="site-header">
@@ -131,11 +131,9 @@
                 <strong class="dashboard-metric-value" id="dashboard-next-progress">—</strong>
                 <small class="dashboard-metric-note" id="dashboard-next-note">—</small>
               </article>
-              <article class="dashboard-metric metric-green">
-                <span class="dashboard-metric-icon" aria-hidden="true">◇</span>
+              <article class="dashboard-metric metric-green" hidden>
                 <h3 class="dashboard-metric-label">CREDITS</h3>
                 <strong class="dashboard-metric-value" id="dashboard-credits">—</strong>
-                <small class="dashboard-metric-note">Center credits recorded on completed entries.</small>
               </article>
             </div>
             <div class="dashboard-entry-summary" id="dashboard-entry-summary" role="status" aria-live="polite" hidden>
@@ -144,6 +142,40 @@
               <p id="dashboard-entry-detail"></p>
             </div>
             <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
+          </section>
+
+          <section class="surface-card dashboard-referrals" id="dashboard-referrals" aria-labelledby="dashboard-referrals-title">
+            <div class="dashboard-referrals-heading">
+              <div>
+                <h2 id="dashboard-referrals-title">My Invited &amp; Referred Members</h2>
+                <p>See who joined with your link and whose payment was confirmed.</p>
+              </div>
+              <div class="dashboard-referrals-counters" aria-live="polite">
+                <span><strong id="dashboard-ref-total">0</strong> Invited</span>
+                <span><strong id="dashboard-ref-joined">0</strong> Joined</span>
+                <span><strong id="dashboard-ref-paid">0</strong> Payment confirmed</span>
+                <span><strong id="dashboard-ref-awaiting">0</strong> Awaiting payment</span>
+              </div>
+            </div>
+            <div class="copy-link dashboard-referrals-link">
+              <code id="dashboard-referral-link-mirror">Sign in to view your referral link</code>
+              <button class="button copy-button" type="button" id="dashboard-referral-copy">▢&nbsp; Copy</button>
+            </div>
+            <div class="dashboard-referrals-tools">
+              <div class="filter-tabs" role="group" aria-label="Filter invited members">
+                <button type="button" class="ref-filter active" data-ref-filter="all" aria-pressed="true">All</button>
+                <button type="button" class="ref-filter" data-ref-filter="entered" aria-pressed="false">Entered</button>
+                <button type="button" class="ref-filter" data-ref-filter="paid" aria-pressed="false">Payment confirmed</button>
+                <button type="button" class="ref-filter" data-ref-filter="awaiting" aria-pressed="false">Awaiting payment</button>
+              </div>
+              <label class="dashboard-referrals-search">
+                <span class="visually-hidden">Search by username</span>
+                <input id="dashboard-referrals-search" type="search" autocomplete="off" placeholder="Search by @username">
+              </label>
+            </div>
+            <div id="dashboard-referrals-list" class="dashboard-referrals-list" aria-live="polite">
+              <p class="empty-copy">Sign in to view referrals.</p>
+            </div>
           </section>
         </div>
 
@@ -837,8 +869,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=28"></script>
+    <script src="translations.js?v=31"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=38"></script>
+    <script src="app.js?v=41"></script>
   </body>
 </html>
