@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0a14">
+    <meta name="robots" content="noindex, nofollow">
+    <title>TrustGift — Admin Console</title>
+    <link rel="icon" href="favicon.ico?v=1" sizes="any">
+    <link rel="stylesheet" href="styles.css?v=31">
+    <link rel="stylesheet" href="admin.css?v=2">
+  </head>
+  <body class="admin-page">
+    <header class="admin-header">
+      <button class="icon-button admin-menu-toggle" id="admin-menu-toggle" type="button" aria-label="Toggle admin menu" aria-controls="admin-sidebar" aria-expanded="false">☰</button>
+      <a class="brand" href="admin.html" aria-label="TrustGift Admin Console">
+        <span class="brand-mark"><span>TG</span></span>
+        <span>TrustGift Admin</span>
+      </a>
+      <span class="admin-header-badge" id="admin-header-role">ADMIN</span>
+      <div class="admin-header-actions">
+        <div class="language-switch" aria-label="Choose language">
+          <span aria-hidden="true">◎</span>
+          <button type="button" class="language" data-lang="FR">FR</button>
+          <button type="button" class="language selected" data-lang="EN">EN</button>
+          <button type="button" class="language" data-lang="ES">ES</button>
+          <button type="button" class="language" data-lang="PT-BR">PT</button>
+        </div>
+        <span class="admin-header-user" id="admin-header-user" data-i18n-ignore></span>
+        <a class="button button-small secondary-copy" href="index.html#dashboard">Back to User Area</a>
+        <button class="button button-small" id="admin-sign-out" type="button">End admin session</button>
+      </div>
+    </header>
+
+    <div class="admin-shell">
+      <aside class="admin-sidebar" id="admin-sidebar" aria-label="Administrator menu">
+        <p class="admin-sidebar-title">Administration</p>
+        <div class="admin-tabs" role="tablist" aria-label="Administrator sections">
+            <button class="admin-tab" id="admin-tab-overview" data-admin-only type="button" role="tab" aria-controls="admin-panel-overview" aria-selected="true" tabindex="0" data-admin-tab="overview">Overview &amp; Analytics</button>
+            <button class="admin-tab" id="admin-tab-clients" data-admin-only type="button" role="tab" aria-controls="admin-panel-clients" aria-selected="false" tabindex="-1" data-admin-tab="clients">System Users</button>
+            <button class="admin-tab" id="admin-tab-review" data-admin-only type="button" role="tab" aria-controls="admin-panel-review" aria-selected="false" tabindex="-1" data-admin-tab="review">Entry Reviews &amp; Proofs</button>
+            <button class="admin-tab" id="admin-tab-centers" data-admin-only type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO Monitor</button>
+            <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support Inbox</button>
+            <button class="admin-tab" id="admin-tab-settings" data-admin-only type="button" role="tab" aria-controls="admin-panel-settings" aria-selected="false" tabindex="-1" data-admin-tab="settings">Team &amp; Admin Settings</button>
+          </div>
+      </aside>
+      <main class="admin-main">
+        <p class="auth-status admin-fatal" id="admin-fatal" role="alert" hidden></p>
+        <div class="admin-tools">
+          <div class="page-title admin-identity"><span class="page-icon">⚙</span><div><h1>Admin Console</h1><p>Independent operations console: analytics, reviews, users, centers, support and team</p></div><span class="admin-identity-badge">ADMIN MODE</span></div>
+          <section class="admin-kpi-bar" data-admin-only aria-label="Operational indicators">
+            <div class="admin-plan-metrics admin-kpi-grid">
+              <article class="admin-plan-metric admin-kpi-card admin-kpi-pending">
+                <span>Pending requests</span><strong id="admin-plan-pending-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Accepted requests</span><strong id="admin-plan-confirmed-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Rejected requests</span><strong id="admin-plan-rejected-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card">
+                <span>Proofs received</span><strong id="admin-plan-files-count">—</strong>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card admin-kpi-value">
+                <span>Confirmed plans value</span>
+                <strong id="admin-confirmed-total">—</strong>
+                <small id="admin-confirmed-count">—</small>
+              </article>
+              <article class="admin-plan-metric admin-kpi-card admin-kpi-support">
+                <span>Open support conversations</span>
+                <strong id="admin-support-open-count">—</strong>
+                <a href="#support" data-admin-tab-link="support">Open support inbox</a>
+              </article>
+            </div>
+            <div class="admin-kpi-controls">
+              <button class="button" id="refresh-plan-activity" type="button">Refresh all data</button>
+              <p class="auth-status" id="admin-plan-activity-status" role="status" aria-live="polite"></p>
+              <p class="auth-status" id="admin-entry-review-status" role="status" aria-live="polite"></p>
+            </div>
+          </section>
+          <div data-admin-only class="admin-alert-banner" id="admin-alert-banner" role="alert" hidden></div>
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-clients" role="tabpanel" aria-labelledby="admin-tab-clients" tabindex="0" hidden>
+            <section class="surface-card admin-clients-card" aria-labelledby="admin-clients-title">
+              <div class="admin-plan-chart-heading">
+                <div>
+                  <h2 id="admin-clients-title">Clients entering</h2>
+                  <p>Every client who requested a plan entry, with payment-confirmation state, proof and quick actions.</p>
+                </div>
+              </div>
+              <div class="admin-clients-filters" role="group" aria-label="Client filters">
+                <label class="admin-entry-search" for="admin-clients-search">Search
+                  <input id="admin-clients-search" type="search" autocomplete="off" placeholder="Name, @username, e-mail or plan">
+                </label>
+                <label for="admin-clients-status">Payment status
+                  <select id="admin-clients-status">
+                    <option value="all">All statuses</option>
+                    <option value="confirmed">Confirmed / Paid</option>
+                    <option value="pending">Pending proof / Awaiting confirmation</option>
+                    <option value="no_proof">Pending, no proof yet</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
+                <label for="admin-clients-plan">Plan
+                  <select id="admin-clients-plan">
+                    <option value="all">All plans</option>
+                    <option value="bronze">Bronze</option>
+                    <option value="silver">Silver (Prata)</option>
+                    <option value="gold">Gold (Ouro)</option>
+                    <option value="platinum">Platinum</option>
+                    <option value="palladium">Palladium</option>
+                  </select>
+                </label>
+              </div>
+              <p class="admin-clients-count" id="admin-clients-count" role="status" aria-live="polite"></p>
+              <div class="admin-plan-activity-scroll" tabindex="0" role="region" aria-label="Clients entering">
+                <table class="leaderboard-table admin-clients-table">
+                  <thead><tr><th>CLIENT</th><th>CONTACT</th><th>PLAN &amp; VALUE</th><th>STATUS</th><th>DATE &amp; TIME</th><th>PROOF</th><th>ACTIONS</th></tr></thead>
+                  <tbody id="admin-clients-rows"><tr><td colspan="7" class="leaderboard-empty">Load clients.</td></tr></tbody>
+                </table>
+              </div>
+              <p class="auth-status" id="admin-clients-status-line" role="status" aria-live="polite"></p>
+            </section>
+            <section class="surface-card admin-platform-members-panel" aria-labelledby="admin-members-title">
+              <div class="profile-section-title">
+                <h2 id="admin-members-title">User management</h2>
+                <p>Find users, contact them on WhatsApp, review their latest attachment and block, promote, reposition or delete accounts. Every action is confirmed and audited.</p>
+              </div>
+              <div class="admin-member-filters">
+                <label for="admin-members-search">Search users
+                  <input id="admin-members-search" type="search" autocomplete="off" placeholder="@username, name, e-mail or phone">
+                </label>
+                <label for="admin-members-plan-filter">Filter by state
+                  <select id="admin-members-plan-filter">
+                    <option value="all">All users</option>
+                    <option value="active">Active</option>
+                    <option value="blocked">Blocked</option>
+                    <option value="with_attachment">With attachment</option>
+                  </select>
+                </label>
+              </div>
+              <p class="auth-status admin-members-status" id="admin-members-status" role="status" aria-live="polite"></p>
+              <div class="admin-members-list" id="admin-platform-members" aria-live="polite"></div>
+              <div class="admin-members-pagination">
+                <span id="admin-members-page">—</span>
+                <div>
+                  <button class="button secondary-copy" id="admin-members-previous" type="button" disabled>Previous</button>
+                  <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0" hidden>
+            <section class="surface-card admin-entry-review" aria-labelledby="admin-entry-review-title">
+              <div class="admin-plan-chart-heading">
+                <h2 id="admin-entry-review-title">Review pending entry requests</h2>
+                <p>Check the member identity and proof before deciding. Accepting changes a real request; rejection requires confirmation.</p>
+              </div>
+              <div class="admin-entry-filters" role="group" aria-label="Plan request filters">
+                <label for="admin-entry-plan-filter">Plan
+                  <select id="admin-entry-plan-filter">
+                    <option value="all">All plans</option>
+                    <option value="bronze">Bronze</option>
+                    <option value="silver">Silver</option>
+                    <option value="gold">Gold</option>
+                    <option value="platinum">Platinum</option>
+                    <option value="palladium">Palladium</option>
+                  </select>
+                </label>
+                <label class="admin-entry-search" for="admin-entry-search">Search
+                  <input id="admin-entry-search" type="search" autocomplete="off" placeholder="Username, name or e-mail">
+                </label>
+              </div>
+              <div class="admin-entry-request-list" id="admin-entry-request-list" role="list" aria-live="polite"></div>
+            </section>
+          </section>
+
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-centers" role="tabpanel" aria-labelledby="admin-tab-centers" tabindex="0" hidden>
+            <section class="surface-card admin-center-panel">
+              <div class="profile-section-title">
+                <h2>Plans, 3 centers &amp; FIFO</h2>
+                <p>Persisted beneficiaries, gifts and active-cycle positions from Supabase. No sample members are shown.</p>
+              </div>
+              <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
+                <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
+              </div>
+            </section>
+          </section>
+
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-overview" role="tabpanel" aria-labelledby="admin-tab-overview" tabindex="0">
+            <section class="admin-charts-section" aria-labelledby="admin-charts-title">
+              <div class="admin-charts-head">
+                <h2 id="admin-charts-title">Analytics</h2>
+                <label for="admin-chart-range">Period
+                  <select id="admin-chart-range">
+                    <option value="7">Last 7 days</option>
+                    <option value="30" selected>Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                  </select>
+                </label>
+                <p class="auth-status" id="admin-analytics-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="admin-charts-grid">
+                <article class="surface-card admin-chart-card admin-chart-wide">
+                  <h3>System activity over time</h3>
+                  <p class="admin-chart-sub">Entries requested, proofs sent, approvals, rejections and board advances/cycles per day.</p>
+                  <div class="admin-chart-legend" id="admin-activity-legend" role="group" aria-label="Activity series"></div>
+                  <div class="admin-chart-svg" id="admin-chart-activity" role="img" aria-label="System activity over time"></div>
+                  <div class="admin-chart-totals" id="admin-activity-totals"></div>
+                </article>
+                <article class="surface-card admin-chart-card">
+                  <h3>People who entered vs paid</h3>
+                  <p class="admin-chart-sub">Unique people at each step: registered, plan chosen, entry requested, proof sent, confirmed.</p>
+                  <div class="admin-chart-svg" id="admin-chart-people" role="img" aria-label="People funnel"></div>
+                  <div class="admin-chart-totals" id="admin-people-totals"></div>
+                </article>
+                <article class="surface-card admin-chart-card">
+                  <h3>Plan values: confirmed vs not confirmed</h3>
+                  <p class="admin-chart-sub">Value paid and confirmed against value of sign-ups still awaiting confirmation, per plan.</p>
+                  <div class="admin-chart-svg" id="admin-chart-values" role="img" aria-label="Plan values confirmed versus unconfirmed"></div>
+                  <div class="admin-chart-totals" id="admin-values-totals"></div>
+                </article>
+              </div>
+              <div class="admin-plan-activity-scroll" tabindex="0" role="region" aria-label="Plan values table">
+                <table class="leaderboard-table admin-values-table">
+                  <thead><tr><th>PLAN</th><th>ENTRY VALUE</th><th>CONFIRMED / PAID</th><th>NOT CONFIRMED</th><th>REJECTED</th></tr></thead>
+                  <tbody id="admin-values-rows"><tr><td colspan="5" class="leaderboard-empty">Load analytics.</td></tr></tbody>
+                  <tfoot><tr><th colspan="2">TOTAL</th><th id="admin-values-total-confirmed">—</th><th id="admin-values-total-pending">—</th><th id="admin-values-total-rejected">—</th></tr></tfoot>
+                </table>
+              </div>
+            </section>
+            <section class="surface-card admin-invitations">
+              <div class="admin-plan-metrics admin-audit-summary">
+                <article class="admin-plan-metric"><span>MEMBER / BOARD RECORDS</span><strong id="admin-plan-members-count">—</strong></article>
+              </div>
+              <section class="admin-plan-chart-panel admin-confirmed-panel" aria-labelledby="admin-confirmed-title">
+                <div class="admin-plan-chart-heading">
+                  <div><h2 id="admin-confirmed-title">Confirmed plans value</h2><p>Entries currently accepted by an administrator, valued at each plan's entry amount.</p></div>
+                </div>
+                <div class="admin-plan-activity-scroll" tabindex="0" role="region" aria-label="Confirmed plans value">
+                  <table class="leaderboard-table admin-confirmed-table">
+                    <thead><tr><th>PLAN</th><th>ENTRY VALUE</th><th>CONFIRMED ENTRIES</th><th>TOTAL CONFIRMED</th></tr></thead>
+                    <tbody id="admin-confirmed-rows"><tr><td colspan="4" class="leaderboard-empty">Load confirmed plan totals.</td></tr></tbody>
+                    <tfoot><tr><th colspan="2">TOTAL</th><th id="admin-confirmed-grand-count">—</th><th id="admin-confirmed-grand-total">—</th></tr></tfoot>
+                  </table>
+                </div>
+                <p class="auth-status" id="admin-confirmed-status" role="status" aria-live="polite"></p>
+              </section>
+              <section class="admin-plan-chart-panel" aria-labelledby="admin-plan-chart-title">
+                <div class="admin-plan-chart-heading">
+                  <div><h2 id="admin-plan-chart-title">Members by board</h2><p>Signed-in member activity by selected board</p></div>
+                </div>
+                <div class="admin-plan-chart" id="admin-plan-chart" role="img" aria-label="Member activity by board"></div>
+              </section>
+              <div class="admin-audit-filter">
+                <label for="admin-activity-status-filter">Filter by status</label>
+                <select id="admin-activity-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="confirmed">Confirmed</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div class="admin-plan-activity-scroll" tabindex="0" role="region" aria-label="Plan activity history">
+                <table class="leaderboard-table">
+                  <thead><tr><th>MEMBER</th><th>BOARD</th><th>SELECTED</th><th>ENTRY REQUESTS</th><th>FILES</th><th>LATEST ACTIVITY</th></tr></thead>
+                  <tbody id="admin-plan-activity-rows"><tr><td colspan="6" class="leaderboard-empty">Load member activity.</td></tr></tbody>
+                </table>
+              </div>
+            </section>
+          </section>
+
+          <section class="admin-tab-panel" id="admin-panel-support" role="tabpanel" aria-labelledby="admin-tab-support" tabindex="0" hidden>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Support Inbox</h2><p>View and reply to member support requests.</p></div>
+              <p class="auth-status" id="admin-support-inbox-status" role="status"></p>
+            </section>
+            <div class="support-admin-layout">
+            <aside class="surface-card support-thread-list" id="support-thread-list"><p>Loading conversations…</p></aside>
+            <section class="surface-card support-admin-chat">
+              <div class="admin-thread-heading"><strong id="admin-thread-title">Choose a conversation</strong><span id="admin-thread-whatsapp"></span><button class="button" type="button" id="close-support-thread" disabled>Close conversation</button></div>
+              <div class="chat-messages" id="admin-chat-messages"><p>Select a conversation to view messages.</p></div>
+              <div class="chat-compose">
+                <textarea id="admin-support-reply" rows="2" maxlength="2000" placeholder="Reply to the member…" disabled></textarea>
+                <button class="send-message" id="send-support-reply" type="button" aria-label="Send reply" disabled>➤</button>
+              </div>
+              <p class="support-status" id="admin-support-status">Only authorized support agents can access this inbox.</p>
+            </section>
+          </div>
+          </section>
+
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-settings" role="tabpanel" aria-labelledby="admin-tab-settings" tabindex="0" hidden>
+            <section class="surface-card admin-account-card" aria-labelledby="admin-account-title">
+              <div class="profile-section-title"><h2 id="admin-account-title">Administrator account</h2><p>Details of the account signed in to this console.</p></div>
+              <dl class="admin-account-facts">
+                <div><dt>E-mail</dt><dd id="admin-account-email" data-i18n-ignore>—</dd></div>
+                <div><dt>Role / permission</dt><dd id="admin-account-role">—</dd></div>
+                <div><dt>Last sign-in</dt><dd id="admin-account-session">—</dd></div>
+              </dl>
+              <h3>Recent administrator actions</h3>
+              <ol class="admin-audit-log" id="admin-audit-log"><li>Loading…</li></ol>
+              <div class="admin-account-actions">
+                <a class="button secondary-copy" href="index.html#dashboard">Back to User Area</a>
+                <button class="button" type="button" id="admin-account-sign-out">End admin session</button>
+              </div>
+            </section>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Staff invitations</h2><p>Invite a person as a Support agent or as an Administrator. Administrator access gives full control of members, boards and invitations; only invite people you trust.</p></div>
+              <form id="support-invitation-form">
+                <label for="support-invitation-role">Access to grant</label>
+                <select id="support-invitation-role" name="role" class="admin-invite-role">
+                  <option value="support">Support agent (inbox only)</option>
+                  <option value="admin">Administrator (full admin area)</option>
+                </select>
+                <label for="support-invitation-email">Staff e-mail address</label>
+                <div class="admin-invite-row">
+                  <input id="support-invitation-email" name="email" type="email" autocomplete="email" placeholder="agent@example.com" required>
+                  <button class="button" type="submit">Create invitation link</button>
+                </div>
+              </form>
+              <p class="field-hint">The invited person completes the regular sign-up (or signs in), accepts the terms, and confirms this e-mail. The selected access appears in their account right after. The link expires in 7 days; send it to them yourself.</p>
+              <p class="auth-status" id="support-invitation-status" role="status"></p>
+              <div class="admin-invite-result" id="support-invitation-result" hidden>
+                <a id="support-invitation-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                <button class="button secondary-copy" id="copy-support-invitation" type="button">Copy invitation link</button>
+              </div>
+            </section>
+            <section class="surface-card admin-invitations">
+              <div class="profile-section-title"><h2>Staff access</h2><p>Revoke pending invitations or remove a staff member's access. You cannot remove your own access.</p></div>
+              <button class="button" id="refresh-support-access" type="button">Refresh access list</button>
+              <p class="auth-status" id="support-access-status" role="status"></p>
+              <div class="support-access-columns">
+                <section><h3>Agents</h3><div id="support-agent-list"><p>Load the current support agents.</p></div></section>
+                <section><h3>Invitations</h3><div id="support-invitation-list"><p>Load the current invitations.</p></div></section>
+              </div>
+            </section>
+
+            <section class="surface-card admin-settings-card" aria-labelledby="admin-settings-title">
+              <div class="profile-section-title"><h2 id="admin-settings-title">Admin settings</h2><p>Preferences are saved only in this browser (local storage). They change the display, never member data.</p></div>
+              <form id="admin-settings-form" class="admin-settings-grid">
+                <label for="admin-pref-default-tab">Section opened first
+                  <select id="admin-pref-default-tab">
+                    <option value="overview">Overview &amp; Analytics</option>
+                    <option value="clients">System Users</option>
+                    <option value="review">Entry Reviews &amp; Proofs</option>
+                    <option value="centers">Centers &amp; FIFO Monitor</option>
+                    <option value="support">Support Inbox</option>
+                  </select>
+                </label>
+                <label for="admin-pref-chart-days">Default chart period
+                  <select id="admin-pref-chart-days"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
+                </label>
+                <label for="admin-pref-clients-status">Default client status filter
+                  <select id="admin-pref-clients-status">
+                    <option value="all">All statuses</option>
+                    <option value="confirmed">Confirmed / Paid</option>
+                    <option value="pending">Pending proof / Awaiting confirmation</option>
+                    <option value="no_proof">Pending, no proof yet</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
+                <label for="admin-pref-clients-plan">Default client plan filter
+                  <select id="admin-pref-clients-plan">
+                    <option value="all">All plans</option><option value="bronze">Bronze</option><option value="silver">Silver (Prata)</option><option value="gold">Gold (Ouro)</option><option value="platinum">Platinum</option><option value="palladium">Palladium</option>
+                  </select>
+                </label>
+                <label for="admin-pref-autorefresh">Auto-refresh while this page is open
+                  <select id="admin-pref-autorefresh"><option value="0">Off</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option></select>
+                </label>
+                <label for="admin-pref-alert-hours">Alert after (hours)
+                  <input id="admin-pref-alert-hours" type="number" min="1" max="720" step="1" value="24">
+                </label>
+                <label class="admin-pref-check" for="admin-pref-alert-enabled">
+                  <input id="admin-pref-alert-enabled" type="checkbox" checked> <span>Highlight pending entries without proof older than the hours above</span>
+                </label>
+                <label class="admin-pref-check" for="admin-pref-compact">
+                  <input id="admin-pref-compact" type="checkbox"> <span>Compact rows in the clients list</span>
+                </label>
+                <div class="admin-settings-actions">
+                  <button class="button" type="submit">Save settings</button>
+                  <button class="button secondary-copy" id="admin-settings-reset" type="button">Restore defaults</button>
+                </div>
+              </form>
+              <p class="auth-status" id="admin-settings-status" role="status" aria-live="polite"></p>
+            </section>
+            <section class="surface-card admin-settings-card" aria-labelledby="admin-shortcuts-title">
+              <div class="profile-section-title"><h2 id="admin-shortcuts-title">Shortcuts</h2><p>Jump to staff access management.</p></div>
+              <div class="admin-shortcuts">
+                <button class="button" type="button" data-admin-shortcut="invite-admin">Invite an administrator</button>
+                <button class="button secondary-copy" type="button" data-admin-shortcut="invite-support">Invite a support agent</button>
+                <button class="button secondary-copy" type="button" data-admin-shortcut="staff-access">Manage staff access</button>
+                <button class="button secondary-copy" type="button" data-admin-tab-link="support">Open support inbox</button>
+              </div>
+            </section>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
+    <div class="toast" role="status" aria-live="polite"></div>
+    <script src="supabase-config.js?v=1"></script>
+    <script src="translations.js?v=32"></script>
+    <script src="admin.js?v=1"></script>
+  </body>
+</html>

@@ -1,0 +1,48 @@
+/* TrustGift Admin Console (admin.html): its own identity, header, sidebar menu and layout.
+   Component styles (KPI cards, charts, tables, cards) come from styles.css. */
+body.admin-page { background: #07060b; color: #eeeaf4; }
+body.admin-page:not(.admin-ready) .admin-shell { visibility: hidden; }
+
+.admin-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 18px; border-bottom: 2px solid #8c69c2; background: linear-gradient(90deg, #1d1429, rgba(8, 7, 13, .96) 60%); }
+.admin-header .brand { color: #f3e6b3; }
+.admin-header-badge { padding: 5px 11px; border: 1px solid #8c69c2; border-radius: 999px; color: #f5c451; background: #21172e; font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.admin-header-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; margin-left: auto; }
+.admin-header-user { max-width: 220px; overflow: hidden; color: #b9b3c5; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.admin-menu-toggle { display: none; }
+
+.admin-shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 20px; width: min(1560px, 100%); margin: 0 auto; padding: 18px; align-items: start; }
+.admin-sidebar { position: sticky; top: 80px; padding: 14px 12px; border: 1px solid #302b3d; border-radius: 16px; background: #0e0c14; }
+.admin-sidebar-title { margin: 0 0 10px 6px; color: #8f87a0; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.admin-sidebar .admin-tabs { flex-direction: column; gap: 6px; margin: 0; padding: 0; overflow: visible; border-bottom: 0; }
+.admin-sidebar .admin-tab { width: 100%; min-height: 44px; text-align: left; font-size: 13px; }
+.admin-main { min-width: 0; }
+.admin-main .admin-tools { width: 100%; margin: 0; }
+.admin-main .admin-kpi-bar { top: 74px; }
+.admin-fatal { margin: 0 0 14px; padding: 14px 16px; border: 1px solid #7c2d33; border-radius: 12px; color: #ffd0d3; background: #2a1215; }
+
+.admin-account-card, .admin-invitations, .admin-settings-card { margin: 0 0 14px; }
+.admin-account-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.admin-account-facts div { padding: 10px 12px; border: 1px solid #2e2938; border-radius: 10px; background: #111015; }
+.admin-account-facts dt { color: #9992a4; font-size: 11px; }
+.admin-account-facts dd { margin: 4px 0 0; color: #f3e6b3; font-weight: 800; overflow-wrap: anywhere; }
+.admin-audit-log { display: grid; gap: 6px; margin: 8px 0 14px; padding: 0; list-style: none; font-size: 12.5px; }
+.admin-audit-log li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 11px; border: 1px solid #2a2635; border-radius: 9px; background: #101018; }
+.admin-audit-log time { color: #a8a2b6; }
+.admin-account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 959px) {
+  .admin-menu-toggle { display: inline-grid; }
+  .admin-shell { grid-template-columns: 1fr; padding: 12px; }
+  .admin-sidebar { position: fixed; top: 62px; left: 0; right: 0; z-index: 35; display: none; max-height: calc(100vh - 62px); overflow-y: auto; border-radius: 0 0 16px 16px; }
+  .admin-sidebar.open { display: block; }
+  .admin-header-user { display: none; }
+  .admin-main .admin-kpi-bar { top: 0; }
+}
+@media (max-width: 639px) {
+  .admin-header { padding: 8px 12px; gap: 8px; }
+  .admin-header .brand span:last-child { display: none; }
+  .admin-header-actions .button { min-height: 38px; padding: 6px 10px; font-size: 11px; }
+  .admin-account-actions .button { flex: 1 1 100%; min-height: 44px; }
+}
+
+[data-admin-only][hidden] { display: none !important; }
