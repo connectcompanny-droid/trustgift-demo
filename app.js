@@ -1096,9 +1096,125 @@ function ensureProofFileName(name, mime) {
   return accepted.includes(current) ? base : `${base.replace(/\.+$/, "")}.${extension}`;
 }
 
+// ---- Client-side receipt compression (keeps Storage and egress low; receipts stay readable) ----
+const maxProofInputBytes = 25 * 1024 * 1024;
+const maxPdfProofBytes = 5 * 1024 * 1024;
+
+async function decodeReceiptImage(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close?.() };
+    } catch (error) {
+      console.warn("createImageBitmap failed; falling back to FileReader + Image.", error);
+    }
+  }
+  const dataUrl = await readBlobAs(file, "readAsDataURL");
+  const image = await new Promise((resolve, reject) => {
+    const element = new Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error("The image could not be decoded."));
+    element.src = dataUrl;
+  });
+  return { source: image, width: image.naturalWidth, height: image.naturalHeight, release: () => { image.src = ""; } };
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise(resolve => {
+    try {
+      canvas.toBlob(blob => resolve(blob), type, quality);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// Returns a (usually much smaller) JPEG File for images, or the original file for PDFs, GIFs and on any failure.
+async function compressReceiptImage(file, options = {}) {
+  const maxDimension = options.maxDimension ?? 1280;
+  const targetBytes = options.targetBytes ?? 300 * 1024;
+  const qualities = options.qualities ?? [0.82, 0.72, 0.62];
+  const type = String(file.type || "").toLowerCase();
+  if (type === "application/pdf") {
+    if (file.size > (options.maxPdfBytes ?? maxPdfProofBytes)) {
+      const error = new Error("PDF files can be up to 5 MB.");
+      error.code = "pdf_too_large";
+      throw error;
+    }
+    return file;
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(type)) return file;
+
+  let decoded = null;
+  let canvas = null;
+  try {
+    decoded = await decodeReceiptImage(file);
+    if (!decoded.width || !decoded.height) return file;
+    const scale = Math.min(1, maxDimension / Math.max(decoded.width, decoded.height));
+    const width = Math.max(1, Math.round(decoded.width * scale));
+    const height = Math.max(1, Math.round(decoded.height * scale));
+    canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.fillStyle = "#FFFFFF";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(decoded.source, 0, 0, width, height);
+
+    let best = null;
+    for (const quality of qualities) {
+      const blob = await canvasToBlob(canvas, "image/jpeg", quality);
+      if (!blob || blob.type !== "image/jpeg") break;
+      best = blob;
+      if (blob.size <= targetBytes) break;
+    }
+    if (!best || best.size >= file.size) return file;
+    const base = (file.name || "receipt").split(/[\\/]/).pop().replace(/\.[^.]*$/, "")
+      .replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "receipt";
+    return new File([best], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+  } catch (error) {
+    console.warn("Receipt compression failed; using the original file.", error);
+    return file;
+  } finally {
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
+    try { decoded?.release(); } catch { /* ignore */ }
+  }
+}
+
+// Stored files are only signed and opened when somebody clicks: nothing is downloaded (egress) just by listing.
+async function openStoredAttachment(path, button) {
+  const popup = window.open("", "_blank");
+  if (popup) popup.opener = null;
+  button.disabled = true;
+  try {
+    const { data, error } = await supabaseClient.storage
+      .from("support-attachments")
+      .createSignedUrl(path, 300);
+    if (error) throw error;
+    if (popup) popup.location.href = data.signedUrl;
+    else window.open(data.signedUrl, "_blank", "noopener");
+  } catch (error) {
+    popup?.close();
+    console.error("Could not open the stored file.", error);
+    showToast(t("Could not open the file: {error}", { error: authErrorMessage(error) }));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function createAttachmentButton(path, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "proof-link-button";
+  button.textContent = label;
+  button.addEventListener("click", () => openStoredAttachment(path, button));
+  return button;
+}
+
 async function acceptPlanProofFile(index, file) {
   const draft = getPlanProofDraft(index);
-  if (file.size > maxProofBytes) {
+  if (file.size > maxProofInputBytes) {
     setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
     return;
   }
@@ -1110,7 +1226,7 @@ async function acceptPlanProofFile(index, file) {
       setPlanProofStatus(index, t("The selected file is empty or could not be read. Please try again."), "error");
       return;
     }
-    if (buffer.byteLength > maxProofBytes) {
+    if (buffer.byteLength > maxProofInputBytes) {
       setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
       return;
     }
@@ -1122,11 +1238,31 @@ async function acceptPlanProofFile(index, file) {
         : t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
       return;
     }
+    let finalBuffer = buffer;
+    let finalMime = mime;
+    let finalName = file.name;
+    if (mime === "application/pdf" && buffer.byteLength > maxPdfProofBytes) {
+      setPlanProofStatus(index, t("PDF files can be up to 5 MB."), "error");
+      return;
+    }
+    if (mime !== "application/pdf" && mime !== "image/gif") {
+      setPlanProofStatus(index, t("Optimizing image…"));
+      const compressed = await compressReceiptImage(new File([buffer], file.name || "proof", { type: mime }));
+      if (compressed.type === "image/jpeg" && compressed.size < buffer.byteLength) {
+        finalBuffer = await readProofFileBuffer(compressed);
+        finalMime = "image/jpeg";
+        finalName = compressed.name;
+      }
+    }
+    if (finalBuffer.byteLength > maxProofBytes) {
+      setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
+      return;
+    }
     releasePlanProofFile(draft);
-    draft.blob = new Blob([buffer], { type: mime });
-    draft.mime = mime;
-    draft.size = buffer.byteLength;
-    draft.name = ensureProofFileName(file.name, mime);
+    draft.blob = new Blob([finalBuffer], { type: finalMime });
+    draft.mime = finalMime;
+    draft.size = finalBuffer.byteLength;
+    draft.name = ensureProofFileName(finalName, finalMime);
     if (mime.startsWith("image/")) {
       try {
         draft.objectUrl = URL.createObjectURL(draft.blob);
@@ -2010,16 +2146,7 @@ async function renderSupportMessages(container, messages, ownUserId) {
       bubble.append(bodyText);
     }
     if (message.attachment_path) {
-      const { data, error } = await supabaseClient.storage
-        .from("support-attachments")
-        .createSignedUrl(message.attachment_path, 600);
-      if (error) throw error;
-      const attachment = document.createElement("a");
-      attachment.href = data.signedUrl;
-      attachment.target = "_blank";
-      attachment.rel = "noopener noreferrer";
-      attachment.textContent = message.attachment_name || "Open attachment";
-      bubble.append(attachment);
+      bubble.append(createAttachmentButton(message.attachment_path, message.attachment_name || t("Open attachment")));
     }
     const timestamp = document.createElement("small");
     timestamp.textContent = new Date(message.created_at).toLocaleString(
@@ -2177,26 +2304,47 @@ async function submitPlanAttachment(index, button) {
   setPlanProofStatus(index, t("Proof uploaded. Your entry request is awaiting administrator review."), "success");
 }
 
+function validateSupportAttachment(file) {
+  const mimeType = getAttachmentMimeType(file);
+  if (!mimeType) return "Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.";
+  if (mimeType === "application/pdf" && file.size > maxPdfProofBytes) return "PDF files can be up to 5 MB.";
+  if (file.size > maxProofInputBytes) return "Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.";
+  return null;
+}
+
 async function submitSupportMessage() {
   const message = supportMessage.value.trim();
-  const file = supportAttachment.files[0];
+  let file = supportAttachment.files[0];
   if (!currentUser) {
     showToast("Sign in before messaging Support.");
     location.hash = "#signin";
     return;
   }
   if (!message && !file) return;
-  const mimeType = file ? getAttachmentMimeType(file) : null;
-  if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
+  const attachmentProblem = file ? validateSupportAttachment(file) : null;
+  if (attachmentProblem) {
     supportAttachment.value = "";
-    showToast("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    showToast(t(attachmentProblem));
     sendSupportMessage.disabled = supportMessage.value.trim().length === 0;
     return;
   }
   sendSupportMessage.disabled = true;
-  supportStatus.textContent = "Sending securely…";
   let uploadedPath = null;
+  let mimeType = null;
   try {
+    if (file) {
+      supportStatus.textContent = t("Optimizing image…");
+      file = await compressReceiptImage(file);
+    }
+    mimeType = file ? getAttachmentMimeType(file) : null;
+    if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
+      supportAttachment.value = "";
+      supportStatus.textContent = "";
+      showToast(t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."));
+      sendSupportMessage.disabled = supportMessage.value.trim().length === 0;
+      return;
+    }
+    supportStatus.textContent = "Sending securely…";
     const threadId = await ensureSupportThread();
     if (file) {
       const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
@@ -2240,10 +2388,10 @@ supportMessage.addEventListener("keydown", event => {
 
 supportAttachment.addEventListener("change", event => {
   const file = event.currentTarget.files[0];
-  const mimeType = file ? getAttachmentMimeType(file) : null;
-  if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
+  const attachmentProblem = file ? validateSupportAttachment(file) : null;
+  if (attachmentProblem) {
     event.currentTarget.value = "";
-    showToast("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.");
+    showToast(t(attachmentProblem));
   }
   sendSupportMessage.disabled = supportMessage.value.trim().length === 0 && !event.currentTarget.files[0];
 });

@@ -496,16 +496,7 @@ async function renderSupportMessages(container, messages, ownUserId) {
       bubble.append(bodyText);
     }
     if (message.attachment_path) {
-      const { data, error } = await supabaseClient.storage
-        .from("support-attachments")
-        .createSignedUrl(message.attachment_path, 600);
-      if (error) throw error;
-      const attachment = document.createElement("a");
-      attachment.href = data.signedUrl;
-      attachment.target = "_blank";
-      attachment.rel = "noopener noreferrer";
-      attachment.textContent = message.attachment_name || "Open attachment";
-      bubble.append(attachment);
+      bubble.append(createAttachmentButton(message.attachment_path, message.attachment_name || t("Open attachment")));
     }
     const timestamp = document.createElement("small");
     timestamp.textContent = new Date(message.created_at).toLocaleString(
@@ -792,6 +783,36 @@ function createWhatsAppContactControl(request, displayName, presetMessage = "") 
   return control;
 }
 
+// Stored files are only signed and opened when somebody clicks: nothing is downloaded (egress) just by listing.
+async function openStoredAttachment(path, button) {
+  const popup = window.open("", "_blank");
+  if (popup) popup.opener = null;
+  button.disabled = true;
+  try {
+    const { data, error } = await supabaseClient.storage
+      .from("support-attachments")
+      .createSignedUrl(path, 300);
+    if (error) throw error;
+    if (popup) popup.location.href = data.signedUrl;
+    else window.open(data.signedUrl, "_blank", "noopener");
+  } catch (error) {
+    popup?.close();
+    console.error("Could not open the stored file.", error);
+    showToast(t("Could not open the file: {error}", { error: authErrorMessage(error) }));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function createAttachmentButton(path, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "proof-link-button";
+  button.textContent = label;
+  button.addEventListener("click", () => openStoredAttachment(path, button));
+  return button;
+}
+
 function createAdminEntryRequestCard(request, proofUrl, proofError) {
   const card = document.createElement("article");
   card.className = "admin-entry-request-card";
@@ -820,7 +841,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   }
   const badge = document.createElement("span");
   badge.className = "admin-entry-request-status";
-  badge.textContent = t(proofUrl ? "Awaiting review" : proofError ? "Proof link unavailable" : "Waiting for proof");
+  badge.textContent = t(request.attachment_path ? "Awaiting review" : "Waiting for proof");
   heading.append(identity);
   info.append(heading);
 
@@ -851,31 +872,10 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   const proofHeading = document.createElement("strong");
   proofHeading.textContent = t("Proof");
   proof.append(proofHeading, badge);
-  if (proofUrl) {
-    if (request.attachment_mime?.startsWith("image/")) {
-      const preview = document.createElement("a");
-      preview.className = "admin-entry-proof-image";
-      preview.href = proofUrl;
-      preview.target = "_blank";
-      preview.rel = "noopener noreferrer";
-      preview.setAttribute("aria-label", t("Open proof image: {name}", {
-        name: request.attachment_name || t("Open attachment")
-      }));
-      const image = document.createElement("img");
-      image.src = proofUrl;
-      image.alt = t("Proof image from {name}", { name: displayName });
-      image.loading = "lazy";
-      preview.append(image);
-      proof.append(preview);
-    }
-    const fileLink = document.createElement("a");
-    fileLink.href = proofUrl;
-    fileLink.target = "_blank";
-    fileLink.rel = "noopener noreferrer";
-    fileLink.textContent = t("Open proof: {name}", {
+  if (request.attachment_path) {
+    proof.append(createAttachmentButton(request.attachment_path, t("Open proof: {name}", {
       name: request.attachment_name || t("Open attachment")
-    });
-    proof.append(fileLink);
+    })));
   } else {
     const note = document.createElement("p");
     note.className = "admin-entry-proof-note";
@@ -886,7 +886,7 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   }
 
   const actions = createAdminEntryReviewActions(request.activity_id, {
-    acceptDisabled: !proofUrl
+    acceptDisabled: !request.attachment_path
   });
   card.append(info, proof, actions);
   return card;
@@ -1236,36 +1236,13 @@ async function loadAdminEntryRequests() {
     const { data: requests, error } = await supabaseClient.rpc("admin_plan_entry_requests");
     if (error) throw error;
 
-    let failedProofLinks = 0;
-    adminEntryRequests = await Promise.all((requests ?? []).map(async request => {
-      let proofUrl = null;
-      let proofError = null;
-      if (request.attachment_path) {
-        try {
-          const { data, error: signedUrlError } = await supabaseClient.storage
-            .from("support-attachments")
-            .createSignedUrl(request.attachment_path, 600);
-          if (signedUrlError) throw signedUrlError;
-          proofUrl = data.signedUrl;
-        } catch (error) {
-          proofError = error;
-          failedProofLinks += 1;
-          console.error("Could not create a signed URL for an entry proof.", error);
-        }
-      }
-      return { request, proofUrl, proofError };
-    }));
+    adminEntryRequests = (requests ?? []).map(request => ({ request, proofUrl: null, proofError: null }));
     renderAdminEntryRequests();
     if (!requests?.length) {
       status.textContent = "";
       return;
     }
-    status.textContent = failedProofLinks
-      ? t("{count} pending requests shown; {failed} proof links could not be opened. Refresh to retry.", {
-        count: requests.length,
-        failed: failedProofLinks
-      })
-      : t("Showing {count} pending entry requests.", { count: requests.length });
+    status.textContent = t("Showing {count} pending entry requests.", { count: requests.length });
   } catch (error) {
     console.error("Could not load pending entry requests for the administrator.", error);
     adminEntryRequests = [];
@@ -1420,21 +1397,6 @@ async function loadAdminPlanActivity() {
     }
     const contactsById = userIds.length ? await loadContactsByUser(userIds) : new Map();
 
-    const fileUrls = new Map();
-    let failedFileLinks = 0;
-    await Promise.all([...groups.values()].flatMap(group => group.files.map(async file => {
-      try {
-        const { data, error: signedUrlError } = await supabaseClient.storage
-          .from("support-attachments")
-          .createSignedUrl(file.attachment_path, 600);
-        if (signedUrlError) throw signedUrlError;
-        fileUrls.set(file.id, data.signedUrl);
-      } catch (error) {
-        failedFileLinks += 1;
-        console.error("Could not create a signed URL for an activity attachment.", error);
-      }
-    })));
-
     document.querySelector("#admin-plan-members-count").textContent = String(groups.size);
     document.querySelector("#admin-plan-pending-count").textContent = String(pendingCount);
     document.querySelector("#admin-plan-confirmed-count").textContent = String(confirmedCount);
@@ -1534,20 +1496,7 @@ async function loadAdminPlanActivity() {
         group.files.forEach(file => {
           const fileRow = document.createElement("div");
           fileRow.className = "admin-plan-file-row";
-          const fileUrl = fileUrls.get(file.id);
-          if (fileUrl) {
-            const fileLink = document.createElement("a");
-            fileLink.className = "admin-plan-file";
-            fileLink.href = fileUrl;
-            fileLink.target = "_blank";
-            fileLink.rel = "noopener noreferrer";
-            fileLink.textContent = file.attachment_name || t("Open attachment");
-            fileRow.append(fileLink);
-          } else {
-            const unavailable = document.createElement("span");
-            unavailable.textContent = t("Proof link unavailable. Refresh to try again.");
-            fileRow.append(unavailable);
-          }
+          fileRow.append(createAttachmentButton(file.attachment_path, file.attachment_name || t("Open attachment")));
           const timestamp = document.createElement("small");
           timestamp.textContent = new Date(file.created_at).toLocaleString(
             window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language
@@ -1568,12 +1517,7 @@ async function loadAdminPlanActivity() {
       rows.append(row);
     });
     applyAdminActivityStatusFilter();
-    status.textContent = failedFileLinks
-      ? t("Showing {count} member-board records; {failed} proof links could not be opened.", {
-        count: groups.size,
-        failed: failedFileLinks
-      })
-      : t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
+    status.textContent = t("Showing {count} member-board records from the latest 200 activity events.", { count: groups.size });
   } catch (error) {
     console.error("Could not load plan activity for the administrator.", error);
     status.textContent = t("Could not load plan activity: {error}", { error: authErrorMessage(error) });
