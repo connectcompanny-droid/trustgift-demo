@@ -7,8 +7,8 @@
     <meta name="robots" content="noindex, nofollow">
     <title>TrustGift — Admin Console</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=31">
-    <link rel="stylesheet" href="admin.css?v=2">
+    <link rel="stylesheet" href="styles.css?v=32">
+    <link rel="stylesheet" href="admin.css?v=3">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -384,6 +384,28 @@
               </form>
               <p class="auth-status" id="admin-settings-status" role="status" aria-live="polite"></p>
             </section>
+            <section class="surface-card admin-danger-zone" id="admin-reset-zone" aria-labelledby="admin-reset-title">
+              <div class="profile-section-title"><h2 id="admin-reset-title">⚠ Danger zone — Reset system</h2><p>Returns the platform to its initial state. This action is irreversible.</p></div>
+              <ul class="admin-danger-list">
+                <li><strong>Deleted:</strong> all entry requests and confirmations, board positions in Center 1–3, the permanent FIFO queue, board events, center audit and accumulated points/credits.</li>
+                <li><strong>Kept:</strong> user accounts and profiles, referral links, support conversations, blocks and the admin action log.</li>
+                <li>Uploaded proof files stay in Storage (remove them from the Supabase dashboard if desired).</li>
+              </ul>
+              <button class="button danger-button" id="admin-reset-open" type="button">Reset System to Zero</button>
+              <div class="admin-reset-confirm" id="admin-reset-confirm" hidden>
+                <label class="admin-pref-check" for="admin-reset-ack">
+                  <input id="admin-reset-ack" type="checkbox"> <span>I understand this will erase all history, participants in the tables/centers/FIFO queue and accumulated values.</span>
+                </label>
+                <label class="admin-reset-word" for="admin-reset-word">Type <strong>RESET ALL</strong> to enable the final button
+                  <input id="admin-reset-word" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="RESET ALL">
+                </label>
+                <div class="admin-settings-actions">
+                  <button class="button danger-button" id="admin-reset-run" type="button" disabled>Erase everything and reset</button>
+                  <button class="button secondary-copy" id="admin-reset-cancel" type="button">Cancel</button>
+                </div>
+              </div>
+              <p class="auth-status" id="admin-reset-status" role="status" aria-live="polite"></p>
+            </section>
             <section class="surface-card admin-settings-card" aria-labelledby="admin-shortcuts-title">
               <div class="profile-section-title"><h2 id="admin-shortcuts-title">Shortcuts</h2><p>Jump to staff access management.</p></div>
               <div class="admin-shortcuts">
@@ -401,7 +423,7 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=32"></script>
-    <script src="admin.js?v=1"></script>
+    <script src="translations.js?v=34"></script>
+    <script src="admin.js?v=2"></script>
   </body>
 </html>

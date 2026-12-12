@@ -3194,6 +3194,62 @@ async function endAdminSession() {
   adminRedirect("index.html#signin");
 }
 document.querySelector("#admin-sign-out").addEventListener("click", endAdminSession);
+
+// ---- Reset system to zero (administrators only, two-step confirmation) ----
+{
+  const openButton = document.querySelector("#admin-reset-open");
+  const panel = document.querySelector("#admin-reset-confirm");
+  const ack = document.querySelector("#admin-reset-ack");
+  const word = document.querySelector("#admin-reset-word");
+  const run = document.querySelector("#admin-reset-run");
+  const cancel = document.querySelector("#admin-reset-cancel");
+  const status = document.querySelector("#admin-reset-status");
+  let resetRunning = false;
+
+  const syncResetButton = () => {
+    run.disabled = resetRunning || !(ack.checked && word.value.trim() === "RESET ALL");
+  };
+  const closeResetPanel = () => {
+    panel.hidden = true;
+    ack.checked = false;
+    word.value = "";
+    openButton.disabled = false;
+    syncResetButton();
+  };
+  openButton.addEventListener("click", () => {
+    if (!isTrustGiftAdmin()) return;
+    panel.hidden = false;
+    openButton.disabled = true;
+    status.textContent = "";
+    word.focus();
+  });
+  cancel.addEventListener("click", () => { if (!resetRunning) closeResetPanel(); });
+  ack.addEventListener("change", syncResetButton);
+  word.addEventListener("input", syncResetButton);
+
+  run.addEventListener("click", async () => {
+    if (resetRunning || !isTrustGiftAdmin() || run.disabled) return;
+    resetRunning = true;
+    [run, cancel, ack, word].forEach(element => { element.disabled = true; });
+    status.textContent = t("Resetting the system… do not close this page.");
+    try {
+      const { data, error } = await supabaseClient.rpc("admin_reset_system_to_zero", { p_confirmation: "RESET ALL" });
+      if (error) throw error;
+      resetLocalBoardsState();
+      await loadAdminConsoleData();
+      status.textContent = t("System reset complete. Entries removed: {count}.", { count: Number(data?.plan_activity_events ?? 0) });
+      showToast(t("The system is back to zero."));
+      closeResetPanel();
+    } catch (error) {
+      console.error("System reset failed.", error);
+      status.textContent = t("The reset failed and nothing was changed: {message}", { message: error.message ?? "" });
+    } finally {
+      resetRunning = false;
+      [cancel, ack, word].forEach(element => { element.disabled = false; });
+      syncResetButton();
+    }
+  });
+}
 document.querySelector("#admin-account-sign-out").addEventListener("click", endAdminSession);
 
 document.querySelector("#admin-menu-toggle").addEventListener("click", event => {

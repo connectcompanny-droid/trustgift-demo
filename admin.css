@@ -46,3 +46,13 @@ body.admin-page:not(.admin-ready) .admin-shell { visibility: hidden; }
 }
 
 [data-admin-only][hidden] { display: none !important; }
+
+/* Reset system danger zone */
+.admin-danger-zone { border: 1px solid #b4343f; background: linear-gradient(180deg, rgba(120, 20, 30, .22), #14080b); }
+.admin-danger-zone h2 { color: #ff8a93; }
+.admin-danger-list { margin: 8px 0 14px; padding-left: 18px; color: #d9c6c9; font-size: 13px; line-height: 1.6; }
+.danger-button { border: 1px solid #e0505c; color: #fff; background: linear-gradient(135deg, #b4232f, #7d1420); }
+.danger-button:disabled { opacity: .45; cursor: not-allowed; }
+.admin-reset-confirm { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px dashed #e0505c; border-radius: 12px; background: #0e0507; }
+.admin-reset-word { display: grid; gap: 6px; color: #f0d4d7; font-size: 13px; }
+.admin-reset-word input { min-height: 44px; padding: 8px 12px; border: 1px solid #e0505c; border-radius: 10px; color: #fff; background: #1b0a0d; font: inherit; letter-spacing: .08em; }
