@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=32">
+    <link rel="stylesheet" href="styles.css?v=33">
   </head>
   <body>
     <header class="site-header">
@@ -383,6 +383,7 @@
           </div>
           <p class="field-hint">Your name stays private: it only appears in your dashboard.</p>
           <label>Username<input name="username" autocomplete="username" placeholder="jean_d" pattern="[A-Za-z0-9_]{3,24}" minlength="3" maxlength="24" required></label>
+          <p class="field-hint username-availability" id="username-availability" role="status" aria-live="polite"></p>
           <p class="field-hint">Your username appears on the public leaderboard only if you opt in.</p>
           <label>E-mail address<input name="email" type="email" autocomplete="email" placeholder="jean@example.com" required></label>
           <div class="field-row">
@@ -519,8 +520,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=35"></script>
+    <script src="translations.js?v=36"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=44"></script>
+    <script src="app.js?v=45"></script>
   </body>
 </html>

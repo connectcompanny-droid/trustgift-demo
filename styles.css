@@ -1158,3 +1158,8 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
   .dashboard-charts-grid { grid-template-columns: 1fr; }
   .board-progress-row { grid-template-columns: 70px minmax(0, 1fr) auto; }
 }
+
+.username-availability { min-height: 1.2em; margin: -4px 0 4px; }
+.username-availability[data-state="ok"] { color: #6ee7a0; }
+.username-availability[data-state="taken"], .username-availability[data-state="invalid"] { color: #ff8a93; }
+.username-availability[data-state="checking"] { color: #b9b3c5; }

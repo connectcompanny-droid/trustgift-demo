@@ -2581,6 +2581,48 @@ document.querySelectorAll(".show-password").forEach(button => button.addEventLis
   button.setAttribute("aria-label", input.type === "password" ? "Show password" : "Hide password");
 }));
 
+const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/;
+const usernameStatus = document.querySelector("#username-availability");
+let usernameCheckTimer = null;
+let usernameCheckSeq = 0;
+
+function showUsernameStatus(key, state) {
+  usernameStatus.textContent = key ? t(key) : "";
+  usernameStatus.dataset.state = state ?? "";
+}
+
+// Returns true (free), false (taken) or null (could not be checked: network/RPC problem).
+async function checkUsernameAvailable(username) {
+  try {
+    const { data, error } = await supabaseClient.rpc("is_username_available", { candidate: username });
+    if (error) throw error;
+    return data === false ? false : true;
+  } catch (error) {
+    console.warn("Could not check username availability.", error);
+    return null;
+  }
+}
+
+async function runLiveUsernameCheck() {
+  const username = joinForm.elements.username.value.trim().toLowerCase();
+  const seq = ++usernameCheckSeq;
+  if (!username) {
+    showUsernameStatus("", "");
+    return;
+  }
+  if (!USERNAME_PATTERN.test(username)) {
+    showUsernameStatus("Use 3 to 24 characters: lowercase letters, numbers, or underscore (_).", "invalid");
+    return;
+  }
+  if (!supabaseClient) return;
+  showUsernameStatus("Checking availability…", "checking");
+  const available = await checkUsernameAvailable(username);
+  if (seq !== usernameCheckSeq) return;
+  if (available === false) showUsernameStatus("This username is already in use. Choose another one.", "taken");
+  else if (available === true) showUsernameStatus("Username available.", "ok");
+  else showUsernameStatus("", "");
+}
+
 const joinForm = document.querySelector("#join-form");
 const createAccount = joinForm.querySelector('button[type="submit"]');
 const terms = [...document.querySelectorAll(".check-row input")];
@@ -2621,6 +2663,14 @@ function updateSubmitState() {
   createAccount.classList.toggle("ready", ready);
 }
 joinForm.addEventListener("input", updateSubmitState);
+joinForm.elements.username.addEventListener("input", () => {
+  clearTimeout(usernameCheckTimer);
+  usernameCheckTimer = setTimeout(runLiveUsernameCheck, 400);
+});
+joinForm.elements.username.addEventListener("blur", () => {
+  clearTimeout(usernameCheckTimer);
+  runLiveUsernameCheck();
+});
 joinForm.addEventListener("change", updateSubmitState);
 updateSubmitState();
 
@@ -2635,7 +2685,7 @@ signinForm.addEventListener("input", updateSigninSubmitState);
 signinForm.addEventListener("change", updateSigninSubmitState);
 updateSigninSubmitState();
 
-joinForm.addEventListener("submit", event => {
+joinForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (signupInFlight || Date.now() < signupCooldownUntil) return;
   if (!supabaseClient) {
@@ -2644,6 +2694,13 @@ joinForm.addEventListener("submit", event => {
   }
   if (!schemaReady) {
     showToast("Apply the Supabase database migration before creating an account.");
+    return;
+  }
+  const normalizedUsername = joinForm.elements.username.value.trim().toLowerCase();
+  if (!USERNAME_PATTERN.test(normalizedUsername)) {
+    showUsernameStatus("Use 3 to 24 characters: lowercase letters, numbers, or underscore (_).", "invalid");
+    showToast("Use 3 to 24 characters: lowercase letters, numbers, or underscore (_).");
+    joinForm.elements.username.focus();
     return;
   }
   const password = joinForm.elements.password.value;
@@ -2668,6 +2725,19 @@ joinForm.addEventListener("submit", event => {
   createAccount.setAttribute("aria-busy", "true");
   createAccount.textContent = t("Creating your account…");
   setAuthStatus("signup-status", "Creating your account…");
+  usernameCheckSeq += 1;
+  const usernameAvailable = await checkUsernameAvailable(normalizedUsername);
+  if (usernameAvailable === false) {
+    showUsernameStatus("This username is already in use. Choose another one.", "taken");
+    setAuthStatus("signup-status", t("This username is already in use. Choose another one."));
+    showToast("This username is already in use. Choose another one.");
+    signupInFlight = false;
+    createAccount.removeAttribute("aria-busy");
+    createAccount.textContent = createAccountLabel;
+    updateSubmitState();
+    joinForm.elements.username.focus();
+    return;
+  }
   supabaseClient.auth.signUp({
     email: String(formData.get("email")).trim(),
     password,
@@ -2676,7 +2746,7 @@ joinForm.addEventListener("submit", event => {
       data: {
         first_name: String(formData.get("firstName")).trim(),
         last_name: String(formData.get("lastName")).trim(),
-        username: String(formData.get("username")).trim().toLowerCase(),
+        username: normalizedUsername,
         country: String(formData.get("country")).trim(),
         referral_code: String(formData.get("referralCode")).trim().toUpperCase(),
         phone: String(formData.get("phone") ?? "").trim(),
