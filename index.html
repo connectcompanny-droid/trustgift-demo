@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#050607">
     <title>TrustGift — Sign in</title>
     <link rel="icon" href="favicon.ico?v=1" sizes="any">
-    <link rel="stylesheet" href="styles.css?v=34">
+    <link rel="stylesheet" href="styles.css?v=35">
   </head>
   <body>
     <header class="site-header">
@@ -272,7 +272,7 @@
             <div class="chat-messages" id="chat-messages"><p>No messages yet. Ask your question: reservation, payment, dispute, account…</p></div>
             <div class="chat-compose">
               <label class="attach-button" for="support-attachment" aria-label="Attach photo or document" title="Attach photo or document">📎</label>
-              <input id="support-attachment" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf" hidden>
+              <input id="support-attachment" type="file" accept="image/*,application/pdf" hidden>
               <textarea id="support-message" rows="2" maxlength="2000" placeholder="Your message to Support... (Ctrl + Enter to send)"></textarea>
               <button class="send-message" id="send-support-message" type="button" aria-label="Send message" disabled>➤</button>
             </div>
@@ -520,8 +520,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=40"></script>
+    <script src="translations.js?v=41"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=49"></script>
+    <script src="app.js?v=50"></script>
   </body>
 </html>

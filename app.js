@@ -114,7 +114,7 @@ function getPlanProofDraft(index) {
   if (!planProofDrafts[index]) {
     planProofDrafts[index] = {
       blob: null, name: "", mime: "", size: 0, objectUrl: "", dataUrl: "",
-      address: "", status: "", statusKind: "", busy: false
+      address: "", status: "", statusKind: "", hint: "", busy: false
     };
   }
   return planProofDrafts[index];
@@ -417,6 +417,7 @@ async function loadBoardsState() {
 
   boardState.unlockedThrough = highestUnlockedIndex;
   boardsLoadedForUserId = currentUser.id;
+  restoreInterruptedProofPicker();
   renderTables();
 }
 
@@ -964,12 +965,93 @@ function endPlanProofPicker() {
   if (planProofRenderPending) renderTables();
 }
 
-// Android never fires a "cancel" event; when the page regains focus, give the picker result
-// a few seconds to arrive and then allow deferred renders again.
+// Low-memory Android phones (and Samsung's memory manager) may close the page while the camera is in
+// front. A marker written when the picker opens lets the reloaded page return to the same form.
+const proofPickerKey = "trustgift-proof-picker";
+let interruptedProofPicker = readProofPickerMarker();
+let cameraAttempt = null;
+let cameraHintTimer = null;
+
+function readProofPickerMarker() {
+  try {
+    const marker = JSON.parse(sessionStorage.getItem(proofPickerKey));
+    sessionStorage.removeItem(proofPickerKey);
+    return marker && Date.now() - marker.at < 15 * 60 * 1000 ? marker : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeProofPickerMarker(marker) {
+  try {
+    if (marker) sessionStorage.setItem(proofPickerKey, JSON.stringify(marker));
+    else sessionStorage.removeItem(proofPickerKey);
+  } catch { /* private mode: recovery is only a convenience */ }
+}
+
+const cameraHint = "No photo was received. If the camera did not open or is blocked, tap “Choose from Gallery / Files”. You can also take the photo with your camera app first.";
+
+function setPlanProofHint(index, hint) {
+  getPlanProofDraft(index).hint = hint;
+  syncPlanProofCard(getPlanProofCard(index), index);
+}
+
+function showCameraHint() {
+  if (!cameraAttempt) return;
+  const { index } = cameraAttempt;
+  cameraAttempt = null;
+  setPlanProofHint(index, cameraHint);
+}
+
+function openProofPicker(input) {
+  const proofCard = input.closest(".plan-proof-card");
+  const index = planProofIndex(proofCard);
+  const source = input.dataset.proofSource;
+  beginPlanProofPicker();
+  setPlanProofHint(index, "");
+  writeProofPickerMarker({
+    index, source, userId: currentUser?.id ?? null,
+    address: getPlanProofDraft(index).address, at: Date.now()
+  });
+  clearTimeout(cameraHintTimer);
+  cameraAttempt = source === "camera" ? { index } : null;
+  if (!cameraAttempt) return;
+  // Still in the foreground after a few seconds: no camera app opened.
+  cameraHintTimer = setTimeout(() => {
+    if (document.visibilityState === "visible" && document.hasFocus()) showCameraHint();
+  }, 5000);
+}
+
+function closeProofPicker() {
+  clearTimeout(cameraHintTimer);
+  cameraAttempt = null;
+  writeProofPickerMarker(null);
+}
+
+function restoreInterruptedProofPicker() {
+  const marker = interruptedProofPicker;
+  interruptedProofPicker = null;
+  if (!marker || marker.userId !== currentUser?.id || !boardState.tables[marker.index]?.isUnlocked) return;
+  boardState.activeBoardIndex = marker.index;
+  const draft = getPlanProofDraft(marker.index);
+  draft.address = marker.address ?? "";
+  draft.hint = marker.source === "camera"
+    ? "Your phone closed this page while the camera was open. Take the photo with your camera app, then tap “Choose from Gallery / Files”."
+    : "Your phone closed this page while the file picker was open. Please choose the file again.";
+  window.setTimeout(() => getPlanProofCard(marker.index)?.scrollIntoView({ block: "center" }), 0);
+}
+
+// Newer browsers fire "cancel" on the input; older ones are covered by the return-to-page check below.
+// When the page regains focus, give the picker result a few seconds to arrive before going on.
 function schedulePlanProofPickerEnd() {
   if (!planProofPickerActive) return;
   clearTimeout(planProofPickerTimer);
   planProofPickerTimer = setTimeout(endPlanProofPicker, 10000);
+  writeProofPickerMarker(null);
+  if (cameraAttempt) {
+    clearTimeout(cameraHintTimer);
+    cameraHintTimer = setTimeout(showCameraHint, 4000);
+  }
 }
 window.addEventListener("focus", schedulePlanProofPickerEnd);
 document.addEventListener("visibilitychange", () => {
@@ -987,7 +1069,7 @@ function renderPlanAttachment(index) {
     </div>
     <div>
       <strong>${t("Add a proof for this entry")}</strong>
-      <p>${t("Choose a photo or PDF up to 8 MB. It will be uploaded privately and sent with your entry request for review.")}</p>
+      <p>${t("Choose a photo or PDF. Large photos are reduced automatically; PDF files must be 8 MB or smaller. It will be uploaded privately and sent with your entry request for review.")}</p>
     </div>
     <label class="plan-usdt-address" for="plan-usdt-address-${index}">
       <span>${t("Your USDT receiving address (BEP-20)")}</span>
@@ -996,12 +1078,13 @@ function renderPlanAttachment(index) {
     <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint">${t("Enter the wallet address where you receive USDT on BNB Smart Chain (BEP-20). It must start with 0x and contain 40 hexadecimal characters.")}</small>
     <div class="plan-proof-actions">
       <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-camera-${index}">📷&nbsp; ${t("Take photo")}
-        <input id="plan-proof-camera-${index}" data-plan-proof-file type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        <input id="plan-proof-camera-${index}" data-plan-proof-file data-proof-source="camera" type="file" accept="image/*" capture="environment">
       </label>
-      <label class="button plan-proof-select secondary-copy" data-plan-proof-selector for="plan-proof-file-${index}">▤&nbsp; ${t("Choose image or PDF")}
-        <input id="plan-proof-file-${index}" data-plan-proof-file type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.jpg,.jpeg,.png,.gif,.webp,.pdf">
+      <label class="button plan-proof-select secondary-copy" data-plan-proof-selector for="plan-proof-file-${index}">▤&nbsp; ${t("Choose from Gallery / Files")}
+        <input id="plan-proof-file-${index}" data-plan-proof-file data-proof-source="files" type="file" accept="image/*,application/pdf">
       </label>
     </div>
+    <p class="plan-proof-hint" data-plan-proof-hint role="status" hidden></p>
     <small data-plan-proof-name>${t("No file selected.")}</small>
     <a class="plan-proof-preview" data-plan-proof-preview target="_blank" rel="noopener noreferrer" hidden>
       <img data-plan-proof-image alt="${t("Preview of selected proof")}" hidden>
@@ -1051,6 +1134,10 @@ function syncPlanProofCard(proofCard, index) {
     previewImage.hidden = true;
     previewImage.removeAttribute("src");
   }
+  const hint = proofCard.querySelector("[data-plan-proof-hint]");
+  hint.textContent = draft.hint ? t(draft.hint) : "";
+  hint.hidden = !draft.hint;
+  proofCard.querySelector('[data-proof-source="files"]').closest("label").classList.toggle("is-suggested", Boolean(draft.hint));
   proofCard.querySelector("[data-plan-proof-progress]").hidden = !draft.busy;
   status.textContent = draft.status;
   status.classList.toggle("is-error", draft.statusKind === "error");
@@ -1129,13 +1216,36 @@ function ensureProofFileName(name, mime) {
 }
 
 // ---- Client-side receipt compression (keeps Storage and egress low; receipts stay readable) ----
-const maxProofInputBytes = 25 * 1024 * 1024;
+// 108 and 200 MP Android cameras write very large JPEGs; they are reduced before upload.
+const maxProofInputBytes = 60 * 1024 * 1024;
 const maxPdfProofBytes = 5 * 1024 * 1024;
+
+// Width x height from the JPEG header, without decoding the picture.
+async function readJpegPixelCount(file) {
+  try {
+    const bytes = new Uint8Array(await readBlobAs(file.slice(0, 256 * 1024), "readAsArrayBuffer"));
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 0;
+    let offset = 2;
+    while (offset + 9 < bytes.length && bytes[offset] === 0xff) {
+      const marker = bytes[offset + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return ((bytes[offset + 5] << 8) | bytes[offset + 6]) * ((bytes[offset + 7] << 8) | bytes[offset + 8]);
+      }
+      offset += 2 + ((bytes[offset + 2] << 8) | bytes[offset + 3]);
+    }
+  } catch (error) {
+    console.warn("Could not read the image size.", error);
+  }
+  return 0;
+}
 
 async function decodeReceiptImage(file) {
   if (typeof createImageBitmap === "function") {
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const options = { imageOrientation: "from-image" };
+      // Very large photos are decoded at a reduced size to spare the memory of low-end phones.
+      if (await readJpegPixelCount(file) > 24e6) Object.assign(options, { resizeWidth: 2048, resizeQuality: "high" });
+      const bitmap = await createImageBitmap(file, options);
       return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close?.() };
     } catch (error) {
       console.warn("createImageBitmap failed; falling back to FileReader + Image.", error);
@@ -1161,27 +1271,13 @@ function canvasToBlob(canvas, type, quality) {
   });
 }
 
-// Returns a (usually much smaller) JPEG File for images, or the original file for PDFs, GIFs and on any failure.
-async function compressReceiptImage(file, options = {}) {
-  const maxDimension = options.maxDimension ?? 1280;
-  const targetBytes = options.targetBytes ?? 300 * 1024;
-  const qualities = options.qualities ?? [0.82, 0.72, 0.62];
-  const type = String(file.type || "").toLowerCase();
-  if (type === "application/pdf") {
-    if (file.size > (options.maxPdfBytes ?? maxPdfProofBytes)) {
-      const error = new Error("PDF files can be up to 5 MB.");
-      error.code = "pdf_too_large";
-      throw error;
-    }
-    return file;
-  }
-  if (!["image/jpeg", "image/png", "image/webp"].includes(type)) return file;
-
+// Draws the picture on a canvas and returns a JPEG blob, or null when this browser cannot do it.
+async function encodeJpeg(file, { maxDimension = 1280, targetBytes = 300 * 1024, qualities = [0.82, 0.72, 0.62] } = {}) {
   let decoded = null;
   let canvas = null;
   try {
     decoded = await decodeReceiptImage(file);
-    if (!decoded.width || !decoded.height) return file;
+    if (!decoded.width || !decoded.height) return null;
     const scale = Math.min(1, maxDimension / Math.max(decoded.width, decoded.height));
     const width = Math.max(1, Math.round(decoded.width * scale));
     const height = Math.max(1, Math.round(decoded.height * scale));
@@ -1189,7 +1285,7 @@ async function compressReceiptImage(file, options = {}) {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d");
-    if (!context) return file;
+    if (!context) return null;
     context.fillStyle = "#FFFFFF";
     context.fillRect(0, 0, width, height);
     context.drawImage(decoded.source, 0, 0, width, height);
@@ -1201,17 +1297,114 @@ async function compressReceiptImage(file, options = {}) {
       best = blob;
       if (blob.size <= targetBytes) break;
     }
-    if (!best || best.size >= file.size) return file;
-    const base = (file.name || "receipt").split(/[\\/]/).pop().replace(/\.[^.]*$/, "")
-      .replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "receipt";
-    return new File([best], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+    return best;
   } catch (error) {
-    console.warn("Receipt compression failed; using the original file.", error);
-    return file;
+    console.warn("Image compression failed.", error);
+    return null;
   } finally {
     if (canvas) { canvas.width = 0; canvas.height = 0; }
     try { decoded?.release(); } catch { /* ignore */ }
   }
+}
+
+// HEIC/HEIF (Samsung "High efficiency" photos) cannot be decoded by Android Chrome, and storage only
+// accepts JPEG, PNG, GIF, WebP and PDF. The converter (heic-to, LGPL-3.0) is fetched only for HEIC files.
+const heicConverter = {
+  src: "https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js",
+  integrity: "sha384-f0j56i/85T2+bZ9Y5sSaw7lvxHImEr3LuncAm2tNkfvJdhfcNBPj7ES//QWvXCYC"
+};
+let heicConverterPromise = null;
+
+function loadHeicConverter() {
+  heicConverterPromise ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = () => {
+      script.remove();
+      heicConverterPromise = null;
+      reject(new Error("The HEIC converter could not be loaded."));
+    };
+    script.src = heicConverter.src;
+    script.integrity = heicConverter.integrity;
+    script.crossOrigin = "anonymous";
+    script.onload = () => (window.HeicTo ? resolve(window.HeicTo) : fail());
+    script.onerror = fail;
+    document.head.append(script);
+  });
+  return heicConverterPromise;
+}
+
+function proofError(message) {
+  const error = new Error(message);
+  error.userMessage = message;
+  return error;
+}
+
+async function convertHeicProof(blob) {
+  // Safari and some phones decode HEIC themselves.
+  const native = await encodeJpeg(blob);
+  if (native) return native;
+  try {
+    const convert = await loadHeicConverter();
+    return await convert({ blob, type: "image/jpeg", quality: 0.85 });
+  } catch (error) {
+    console.error("Could not convert the HEIC photo.", error);
+    throw proofError("This HEIC photo could not be converted. Take a screenshot of it, or set your camera to JPEG, then try again.");
+  }
+}
+
+// Returns a (usually much smaller) JPEG File for images, or the original file for PDFs, GIFs and on any failure.
+async function compressReceiptImage(file, options = {}) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(String(file.type || "").toLowerCase())) return file;
+  const best = await encodeJpeg(file, options);
+  if (!best || best.size >= file.size) return file;
+  const base = (file.name || "receipt").split(/[\\/]/).pop().replace(/\.[^.]*$/, "")
+    .replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "receipt";
+  return new File([best], `${base}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+}
+
+// One preparation path for entry proofs and support attachments: the real type comes from the bytes,
+// never from the name or the type Android reports.
+async function prepareProofFile(file, onStatus = () => {}) {
+  if (file.size > maxProofInputBytes) {
+    throw proofError("This file is too large to process. Choose a smaller photo or a screenshot.");
+  }
+  onStatus("Reading the selected file…");
+  let buffer;
+  try {
+    // Copy the bytes into memory right away: Android content:// handles can become invalid later.
+    buffer = await readProofFileBuffer(file);
+  } catch (error) {
+    console.error("Could not read the selected file.", error);
+    throw proofError("Could not read this file. If it is stored in the cloud (Google Photos, Samsung Cloud), download it to your phone first, or take a screenshot of it.");
+  }
+  if (!buffer.byteLength) throw proofError("The selected file is empty or could not be read. Please try again.");
+
+  const bytes = new Uint8Array(buffer);
+  let mime = detectProofMime(bytes);
+  let blob = new Blob([buffer], { type: mime ?? "image/heic" });
+  if (!mime && isHeicProof(bytes)) {
+    onStatus("Converting HEIC photo…");
+    blob = await convertHeicProof(blob);
+    mime = "image/jpeg";
+  }
+  if (!mime) throw proofError("This file type is not supported. Choose a photo (JPG, PNG, WebP, HEIC) or a PDF.");
+  if (mime === "application/pdf" && blob.size > maxPdfProofBytes) throw proofError("PDF files can be up to 5 MB.");
+
+  let name = file.name || "proof";
+  if (["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+    onStatus("Optimizing image…");
+    const source = new File([blob], name, { type: mime });
+    let compressed = await compressReceiptImage(source);
+    // A phone that is short of memory may still manage a smaller canvas.
+    if (compressed.size > maxProofBytes) compressed = await compressReceiptImage(source, { maxDimension: 800 });
+    if (compressed !== source) {
+      blob = compressed;
+      mime = "image/jpeg";
+      name = compressed.name;
+    }
+  }
+  if (blob.size > maxProofBytes) throw proofError("The proof is larger than the 8 MB limit.");
+  return { blob: new Blob([await readProofFileBuffer(blob)], { type: mime }), mime, name: ensureProofFileName(name, mime) };
 }
 
 // Stored files are only signed and opened when somebody clicks: nothing is downloaded (egress) just by listing.
@@ -1246,56 +1439,15 @@ function createAttachmentButton(path, label) {
 
 async function acceptPlanProofFile(index, file) {
   const draft = getPlanProofDraft(index);
-  if (file.size > maxProofInputBytes) {
-    setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
-    return;
-  }
-  setPlanProofStatus(index, t("Reading the selected file…"));
+  draft.hint = "";
   try {
-    // Copy the bytes into memory right away: Android content:// handles can become invalid later.
-    const buffer = await readProofFileBuffer(file);
-    if (!buffer.byteLength) {
-      setPlanProofStatus(index, t("The selected file is empty or could not be read. Please try again."), "error");
-      return;
-    }
-    if (buffer.byteLength > maxProofInputBytes) {
-      setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
-      return;
-    }
-    const bytes = new Uint8Array(buffer);
-    const mime = detectProofMime(bytes);
-    if (!mime) {
-      setPlanProofStatus(index, isHeicProof(bytes)
-        ? t("HEIC/HEIF photos are not supported. Use the Take photo button or set the camera format to JPEG.")
-        : t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
-      return;
-    }
-    let finalBuffer = buffer;
-    let finalMime = mime;
-    let finalName = file.name;
-    if (mime === "application/pdf" && buffer.byteLength > maxPdfProofBytes) {
-      setPlanProofStatus(index, t("PDF files can be up to 5 MB."), "error");
-      return;
-    }
-    if (mime !== "application/pdf" && mime !== "image/gif") {
-      setPlanProofStatus(index, t("Optimizing image…"));
-      const compressed = await compressReceiptImage(new File([buffer], file.name || "proof", { type: mime }));
-      if (compressed.type === "image/jpeg" && compressed.size < buffer.byteLength) {
-        finalBuffer = await readProofFileBuffer(compressed);
-        finalMime = "image/jpeg";
-        finalName = compressed.name;
-      }
-    }
-    if (finalBuffer.byteLength > maxProofBytes) {
-      setPlanProofStatus(index, t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."), "error");
-      return;
-    }
+    const prepared = await prepareProofFile(file, message => setPlanProofStatus(index, t(message)));
     releasePlanProofFile(draft);
-    draft.blob = new Blob([finalBuffer], { type: finalMime });
-    draft.mime = finalMime;
-    draft.size = finalBuffer.byteLength;
-    draft.name = ensureProofFileName(finalName, finalMime);
-    if (mime.startsWith("image/")) {
+    draft.blob = prepared.blob;
+    draft.mime = prepared.mime;
+    draft.size = prepared.blob.size;
+    draft.name = prepared.name;
+    if (prepared.mime.startsWith("image/")) {
       try {
         draft.objectUrl = URL.createObjectURL(draft.blob);
       } catch (error) {
@@ -1303,10 +1455,37 @@ async function acceptPlanProofFile(index, file) {
         draft.dataUrl = await readBlobAs(draft.blob, "readAsDataURL");
       }
     }
-    setPlanProofStatus(index, "");
+    setPlanProofStatus(index, t("Proof ready. Tap “Send proof and request entry”."), "success");
   } catch (error) {
-    console.error("Could not read the selected proof file.", error);
-    setPlanProofStatus(index, t("Could not read the selected file: {error}", { error: authErrorMessage(error) }), "error");
+    console.error("Could not prepare the selected proof file.", error);
+    setPlanProofStatus(index, error.userMessage
+      ? t(error.userMessage)
+      : t("Could not read the selected file: {error}", { error: authErrorMessage(error) }), "error");
+  }
+}
+
+// Mobile networks drop often: a transient failure is retried, and "already exists" on a retry means the
+// first attempt did arrive.
+async function uploadAttachment(path, blob, mime) {
+  for (let attempt = 1; ; attempt += 1) {
+    let failure;
+    try {
+      const { error } = await supabaseClient.storage
+        .from("support-attachments")
+        .upload(path, blob, { contentType: mime, upsert: false });
+      failure = error;
+    } catch (error) {
+      failure = error;
+    }
+    if (!failure) return;
+    const message = String(failure.message ?? "");
+    const status = String(failure.statusCode ?? failure.status ?? "");
+    if (attempt > 1 && (status === "409" || /already exists|duplicate/i.test(message))) return;
+    const transient = failure instanceof TypeError || Number(status) >= 500
+      || /failed to fetch|network|load failed|timeout/i.test(message);
+    if (attempt >= 3 || !transient) throw failure;
+    console.warn(`Upload attempt ${attempt} failed; retrying.`, failure);
+    await new Promise(resolve => setTimeout(resolve, attempt * 1500));
   }
 }
 
@@ -1409,7 +1588,11 @@ function renderBoard(index) {
 }
 
 grid.addEventListener("click", async event => {
-  if (event.target.closest("[data-plan-proof-selector]")) beginPlanProofPicker();
+  const proofInput = event.target.closest("[data-plan-proof-file]");
+  if (proofInput) {
+    openProofPicker(proofInput);
+    return;
+  }
   const selectCenterButton = event.target.closest("[data-select-center]");
   if (selectCenterButton && boardState.activeBoardIndex !== null) {
     const centerIdx = Number(selectCenterButton.dataset.selectCenter);
@@ -1466,6 +1649,7 @@ async function handlePlanProofSelection(event) {
   const file = fileInput.files?.[0];
   // A cancelled picker (empty selection) or the duplicate "input"/"change" pair must not clear the draft.
   if (!file || fileInput.dataset.busy === "1") return;
+  closeProofPicker();
   fileInput.dataset.busy = "1";
   try {
     await acceptPlanProofFile(index, file);
@@ -1477,6 +1661,13 @@ async function handlePlanProofSelection(event) {
 }
 
 grid.addEventListener("change", handlePlanProofSelection);
+grid.addEventListener("cancel", event => {
+  const input = event.target.closest?.("[data-plan-proof-file]");
+  if (!input) return;
+  if (input.dataset.proofSource === "camera") showCameraHint();
+  closeProofPicker();
+  endPlanProofPicker();
+}, true);
 grid.addEventListener("input", event => {
   if (event.target.closest("[data-plan-proof-file]")) handlePlanProofSelection(event);
 });
@@ -2172,24 +2363,6 @@ const supportAttachment = document.querySelector("#support-attachment");
 const supportStatus = document.querySelector("#support-status");
 const acceptedAttachmentTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"];
 
-function getAttachmentMimeType(file) {
-  const mimeType = file.type.toLowerCase();
-  if (acceptedAttachmentTypes.includes(mimeType)) return mimeType;
-  const extension = file.name.split(".").pop()?.toLowerCase();
-  const extensionMimeType = ({
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    gif: "image/gif",
-    webp: "image/webp",
-    pdf: "application/pdf"
-  })[extension] ?? null;
-  if (!mimeType || ["application/octet-stream", "binary/octet-stream"].includes(mimeType)) {
-    return extensionMimeType;
-  }
-  return null;
-}
-
 function createAttachmentId() {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
 
@@ -2323,10 +2496,7 @@ async function submitPlanAttachment(index, button) {
   try {
     const safeName = draft.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
     uploadedPath = `${currentUser.id}/plan-${levels[index].key}/${createAttachmentId()}-${safeName}`;
-    const { error: uploadError } = await supabaseClient.storage
-      .from("support-attachments")
-      .upload(uploadedPath, draft.blob, { contentType: draft.mime, upsert: false });
-    if (uploadError) throw uploadError;
+    await uploadAttachment(uploadedPath, draft.blob, draft.mime);
 
     requestSubmissionStarted = true;
     const { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
@@ -2379,14 +2549,6 @@ async function submitPlanAttachment(index, button) {
   setPlanProofStatus(index, t("Proof uploaded. Your entry request is awaiting administrator review."), "success");
 }
 
-function validateSupportAttachment(file) {
-  const mimeType = getAttachmentMimeType(file);
-  if (!mimeType) return "Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.";
-  if (mimeType === "application/pdf" && file.size > maxPdfProofBytes) return "PDF files can be up to 5 MB.";
-  if (file.size > maxProofInputBytes) return "Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB.";
-  return null;
-}
-
 async function submitSupportMessage() {
   const message = supportMessage.value.trim();
   let file = supportAttachment.files[0];
@@ -2396,38 +2558,21 @@ async function submitSupportMessage() {
     return;
   }
   if (!message && !file) return;
-  const attachmentProblem = file ? validateSupportAttachment(file) : null;
-  if (attachmentProblem) {
-    supportAttachment.value = "";
-    showToast(t(attachmentProblem));
-    sendSupportMessage.disabled = supportMessage.value.trim().length === 0;
-    return;
-  }
   sendSupportMessage.disabled = true;
   let uploadedPath = null;
   let mimeType = null;
   try {
     if (file) {
-      supportStatus.textContent = t("Optimizing image…");
-      file = await compressReceiptImage(file);
-    }
-    mimeType = file ? getAttachmentMimeType(file) : null;
-    if (file && (!mimeType || file.size > 8 * 1024 * 1024)) {
-      supportAttachment.value = "";
-      supportStatus.textContent = "";
-      showToast(t("Choose a JPG, PNG, GIF, WebP or PDF file up to 8 MB."));
-      sendSupportMessage.disabled = supportMessage.value.trim().length === 0;
-      return;
+      const prepared = await prepareProofFile(file, status => { supportStatus.textContent = t(status); });
+      mimeType = prepared.mime;
+      file = new File([prepared.blob], prepared.name, { type: prepared.mime });
     }
     supportStatus.textContent = "Sending securely…";
     const threadId = await ensureSupportThread();
     if (file) {
       const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
-      uploadedPath = `${currentUser.id}/${threadId}/${crypto.randomUUID()}-${safeName}`;
-      const { error: uploadError } = await supabaseClient.storage
-        .from("support-attachments")
-        .upload(uploadedPath, file, { contentType: mimeType, upsert: false });
-      if (uploadError) throw uploadError;
+      uploadedPath = `${currentUser.id}/${threadId}/${createAttachmentId()}-${safeName}`;
+      await uploadAttachment(uploadedPath, file, mimeType);
     }
     const { error } = await supabaseClient.from("support_messages").insert({
       thread_id: threadId,
@@ -2448,7 +2593,9 @@ async function submitSupportMessage() {
       if (cleanupError) console.error("Could not clean up an unused support attachment.", cleanupError);
     }
     console.error("Could not send support message.", error);
-    supportStatus.textContent = `Could not send message: ${authErrorMessage(error)}`;
+    supportStatus.textContent = error.userMessage
+      ? t(error.userMessage)
+      : `Could not send message: ${authErrorMessage(error)}`;
     sendSupportMessage.disabled = false;
   }
 }
@@ -2463,11 +2610,7 @@ supportMessage.addEventListener("keydown", event => {
 
 supportAttachment.addEventListener("change", event => {
   const file = event.currentTarget.files[0];
-  const attachmentProblem = file ? validateSupportAttachment(file) : null;
-  if (attachmentProblem) {
-    event.currentTarget.value = "";
-    showToast(t(attachmentProblem));
-  }
+  supportStatus.textContent = file ? file.name : "";
   sendSupportMessage.disabled = supportMessage.value.trim().length === 0 && !event.currentTarget.files[0];
 });
 
