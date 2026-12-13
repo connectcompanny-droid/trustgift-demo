@@ -1255,6 +1255,8 @@
     ["Your completed cycles", "Vos cycles terminés", "Tus ciclos completados", "Seus ciclos concluídos"],
     ["Not in the active queue", "Hors de la file active", "Fuera de la cola activa", "Fora da fila ativa"],
     ["Your cycle is completed. Submit a new entry to join again.", "Votre cycle est terminé. Envoyez une nouvelle entrée pour participer à nouveau.", "Tu ciclo está completado. Envía una nueva entrada para volver a participar.", "Seu ciclo foi concluído. Envie uma nova entrada para participar novamente."],
+    ["Connecting…", "Connexion…", "Conectando…", "Conectando…"],
+    ["Could not connect. Check your internet connection and try again.", "Connexion impossible. Vérifiez votre connexion internet et réessayez.", "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo.", "Não foi possível conectar. Verifique sua conexão com a internet e tente novamente."],
     ["No completed centers yet.", "Aucun centre terminé pour le moment.", "Aún no hay centros completados.", "Nenhum center concluído ainda."],
     ["Completed Centers", "Centres terminés", "Centros completados", "Centers concluídos"],
     ["Active & Pending Centers", "Centres actifs et en attente", "Centros activos y pendientes", "Centers ativos e pendentes"],

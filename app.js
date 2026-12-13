@@ -1878,7 +1878,46 @@ document.querySelector("#support-invite-banner").addEventListener("click", event
   }
 });
 
+const CONNECTION_ERROR = "Could not connect. Check your internet connection and try again.";
+let supabaseReady = false;
+let supabaseSchemaMissing = false;
+let supabaseStarting = null;
+let recoveryListenerAdded = false;
+
+function startSupabase() {
+  supabaseStarting ??= initializeSupabase().finally(() => {
+    if (!supabaseReady) supabaseStarting = null;
+  });
+  return supabaseStarting;
+}
+
+// Resolves to true once sign-in, sign-up and password recovery can run. Waits for a slow connection
+// and starts over after a failed one.
+async function waitForSupabase(timeoutMs = 45000) {
+  if (supabaseReady) return true;
+  let timer;
+  await Promise.race([startSupabase(), new Promise(resolve => { timer = setTimeout(resolve, timeoutMs); })]);
+  clearTimeout(timer);
+  return supabaseReady;
+}
+
+// Keeps a submit button disabled and labelled while the connection is being established.
+async function connectForSubmit(button) {
+  if (supabaseReady) return true;
+  const label = button.textContent;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  button.textContent = t("Connecting…");
+  try {
+    return await waitForSupabase();
+  } finally {
+    button.textContent = label;
+    button.removeAttribute("aria-busy");
+  }
+}
+
 async function initializeSupabase() {
+  supabaseSchemaMissing = false;
   const config = window.TRUSTGIFT_SUPABASE_CONFIG;
   if (!config?.url || !config?.publishableKey || !config?.siteUrl) {
     const message = "Supabase is not configured. Add its project URL, publishable key, and public site URL to supabase-config.js.";
@@ -1896,13 +1935,14 @@ async function initializeSupabase() {
       pendingSupportInviteToken ? { support_invite: pendingSupportInviteToken } : {}
     ).toString();
 
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-    supabaseClient = createClient(config.url, config.publishableKey, {
-      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
-    });
-    supabaseClient.auth.onAuthStateChange(event => {
-      if (event === "PASSWORD_RECOVERY") passwordRecoveryRedirect = true;
-    });
+    supabaseClient = await ensureSupabaseClient(8000, { detectSessionInUrl: true });
+    if (!supabaseClient) throw new Error("supabase-js could not be loaded");
+    if (!recoveryListenerAdded) {
+      recoveryListenerAdded = true;
+      supabaseClient.auth.onAuthStateChange(event => {
+        if (event === "PASSWORD_RECOVERY") passwordRecoveryRedirect = true;
+      });
+    }
 
     const health = await fetch(`${config.url.replace(/\/+$/, "")}/auth/v1/health`, {
       headers: { apikey: config.publishableKey }
@@ -1924,6 +1964,7 @@ async function initializeSupabase() {
       });
       setAuthStatus("signup-status", "Supabase is reachable, but required database migrations are missing. Run all SQL migrations before creating accounts.");
       setAuthStatus("signin-status", "Supabase is reachable, but required database migrations are missing. Run all SQL migrations before signing in.");
+      supabaseSchemaMissing = true;
       return;
     }
     schemaReady = true;
@@ -1948,14 +1989,15 @@ async function initializeSupabase() {
         });
       }, 0);
     });
+    supabaseReady = true;
   } catch (error) {
     console.error("Could not initialize Supabase.", error);
-    setAuthStatus("signup-status", "Could not connect to Supabase. Check the project URL, publishable key, and network connection.");
-    setAuthStatus("signin-status", "Could not connect to Supabase. Check the project URL, publishable key, and network connection.");
+    setAuthStatus("signup-status", t(CONNECTION_ERROR));
+    setAuthStatus("signin-status", t(CONNECTION_ERROR));
   }
 }
 
-initializeSupabase();
+startSupabase();
 
 document.querySelector(".menu-toggle").addEventListener("click", event => {
   const nav = document.querySelector(".main-nav");
@@ -2857,8 +2899,9 @@ updateSubmitState();
 
 const signinForm = document.querySelector("#signin-form");
 const signinSubmit = signinForm.querySelector('button[type="submit"]');
+let signinInFlight = false;
 function updateSigninSubmitState() {
-  const ready = signinForm.checkValidity();
+  const ready = signinForm.checkValidity() && !signinInFlight;
   signinSubmit.disabled = !ready;
   signinSubmit.classList.toggle("ready", ready);
 }
@@ -2869,14 +2912,6 @@ updateSigninSubmitState();
 joinForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (signupInFlight || Date.now() < signupCooldownUntil) return;
-  if (!supabaseClient) {
-    showToast("Connect Supabase before creating an account.");
-    return;
-  }
-  if (!schemaReady) {
-    showToast("Apply the Supabase database migration before creating an account.");
-    return;
-  }
   const normalizedUsername = joinForm.elements.username.value.trim().toLowerCase();
   if (!USERNAME_PATTERN.test(normalizedUsername)) {
     showUsernameStatus("Use 3 to 24 characters: lowercase letters, numbers, or underscore (_).", "invalid");
@@ -2900,8 +2935,25 @@ joinForm.addEventListener("submit", async event => {
     showToast("Choose a country calling code for each contact number.");
     return;
   }
+  // Snapshot before any waiting, so later edits cannot change what was submitted.
   const formData = new FormData(joinForm);
+  const acceptedTerms = terms.map(input => input.checked);
+  const paymentPreferences = [...document.querySelectorAll("#added-methods .added-method")].map(method => ({
+    method_type: method.dataset.method,
+    currency: method.dataset.currency || null
+  }));
   signupInFlight = true;
+  setAuthStatus("signup-status", "");
+  if (!await connectForSubmit(createAccount)) {
+    const message = supabaseSchemaMissing
+      ? "Apply the Supabase database migration before creating an account."
+      : CONNECTION_ERROR;
+    setAuthStatus("signup-status", t(message));
+    showToast(message);
+    signupInFlight = false;
+    updateSubmitState();
+    return;
+  }
   createAccount.disabled = true;
   createAccount.setAttribute("aria-busy", "true");
   createAccount.textContent = t("Creating your account…");
@@ -2934,14 +2986,11 @@ joinForm.addEventListener("submit", async event => {
         phone_country_code: String(formData.get("phoneCountry") ?? "").trim(),
         whatsapp: String(formData.get("whatsapp") ?? "").trim(),
         whatsapp_country_code: String(formData.get("whatsappCountry") ?? "").trim(),
-        payment_preferences: [...document.querySelectorAll("#added-methods .added-method")].map(method => ({
-          method_type: method.dataset.method,
-          currency: method.dataset.currency || null
-        })),
+        payment_preferences: paymentPreferences,
         legal_acceptance: {
-          age_confirmed: terms[0].checked,
-          gift_risk_acknowledged: terms[1].checked,
-          terms_accepted: terms[2].checked
+          age_confirmed: acceptedTerms[0],
+          gift_risk_acknowledged: acceptedTerms[1],
+          terms_accepted: acceptedTerms[2]
         }
       }
     }
@@ -2969,19 +3018,21 @@ joinForm.addEventListener("submit", async event => {
 
 signinForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!supabaseClient) {
-    showToast("Connect Supabase before signing in.");
-    return;
-  }
-  if (!schemaReady) {
-    showToast("Apply the Supabase database migration before signing in.");
-    return;
-  }
-
+  if (signinInFlight) return;
   const formData = new FormData(signinForm);
-  signinSubmit.disabled = true;
-  setAuthStatus("signin-status", "Signing in…");
+  signinInFlight = true;
+  updateSigninSubmitState();
   try {
+    setAuthStatus("signin-status", "");
+    if (!await connectForSubmit(signinSubmit)) {
+      const message = supabaseSchemaMissing
+        ? "Apply the Supabase database migration before signing in."
+        : CONNECTION_ERROR;
+      setAuthStatus("signin-status", t(message));
+      showToast(message);
+      return;
+    }
+    setAuthStatus("signin-status", "Signing in…");
     const { error } = await supabaseClient.auth.signInWithPassword({
       email: String(formData.get("email")).trim(),
       password: String(formData.get("password"))
@@ -2993,6 +3044,7 @@ signinForm.addEventListener("submit", async event => {
     setAuthStatus("signin-status", authErrorMessage(error));
     showToast(`Could not sign in: ${authErrorMessage(error)}`);
   } finally {
+    signinInFlight = false;
     updateSigninSubmitState();
   }
 });
@@ -3001,16 +3053,20 @@ document.querySelector("#password-recovery-form").addEventListener("submit", asy
   event.preventDefault();
   const form = event.currentTarget;
   const status = document.querySelector("#password-recovery-status");
-  if (!supabaseClient || !schemaReady) {
-    status.textContent = t("Connect Supabase before requesting a recovery link.");
+  const button = form.querySelector('button[type="submit"]');
+  const email = String(new FormData(form).get("email")).trim();
+  button.disabled = true;
+  status.textContent = "";
+  if (!await connectForSubmit(button)) {
+    status.textContent = t(CONNECTION_ERROR);
+    button.disabled = false;
     return;
   }
-  const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   status.textContent = t("Sending recovery link…");
   try {
     const { error } = await supabaseClient.auth.resetPasswordForEmail(
-      String(new FormData(form).get("email")).trim(),
+      email,
       { redirectTo: authRedirectUrl }
     );
     if (error) throw error;
@@ -3029,10 +3085,6 @@ document.querySelector("#password-reset-form").addEventListener("submit", async 
   const status = document.querySelector("#password-reset-status");
   const values = new FormData(form);
   const password = String(values.get("password"));
-  if (!currentUser || !supabaseClient) {
-    status.textContent = t("Open the password recovery link before choosing a new password.");
-    return;
-  }
   if (password !== values.get("confirmPassword")) {
     status.textContent = t("The new passwords do not match.");
     return;
@@ -3042,6 +3094,14 @@ document.querySelector("#password-reset-form").addEventListener("submit", async 
     return;
   }
   const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  status.textContent = "";
+  const connected = await connectForSubmit(button);
+  if (!connected || !currentUser) {
+    status.textContent = t(connected ? "Open the password recovery link before choosing a new password." : CONNECTION_ERROR);
+    button.disabled = false;
+    return;
+  }
   button.disabled = true;
   status.textContent = t("Updating password…");
   try {
@@ -3057,6 +3117,9 @@ document.querySelector("#password-reset-form").addEventListener("submit", async 
     button.disabled = false;
   }
 });
+
+document.querySelectorAll("#password-recovery-form button[type='submit'], #password-reset-form button[type='submit']")
+  .forEach(button => { button.disabled = false; });
 
 document.querySelector("#sign-out").addEventListener("click", async () => {
   if (!supabaseClient) return;

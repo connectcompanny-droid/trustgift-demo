@@ -2,6 +2,8 @@
    Component styles (KPI cards, charts, tables, cards) come from styles.css. */
 body.admin-page { background: #07060b; color: #eeeaf4; }
 body.admin-page:not(.admin-ready) .admin-shell { visibility: hidden; }
+body.admin-ready .admin-connecting { display: none; }
+.admin-connecting { margin: 24px; color: #b9b3c5; text-align: center; }
 
 .admin-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 18px; border-bottom: 2px solid #8c69c2; background: linear-gradient(90deg, #1d1429, rgba(8, 7, 13, .96) 60%); }
 .admin-header .brand { color: #f3e6b3; }

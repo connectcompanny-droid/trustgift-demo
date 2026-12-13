@@ -457,7 +457,7 @@
           <div class="form-intro"><h1>Reset your password</h1><p>We will send a recovery link if an account matches this address.</p></div>
           <label>E-mail address<input name="email" type="email" autocomplete="email" required></label>
           <p class="field-hint auth-status" id="password-recovery-status" role="status"></p>
-          <button class="button create-account" type="submit">Send recovery link</button>
+          <button class="button create-account" type="submit" disabled>Send recovery link</button>
           <p class="signin-prompt"><a href="#signin">Back to sign in</a></p>
         </form>
       </section>
@@ -468,7 +468,7 @@
           <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
           <label>Confirm password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
           <p class="field-hint auth-status" id="password-reset-status" role="status"></p>
-          <button class="button create-account" type="submit">Update password</button>
+          <button class="button create-account" type="submit" disabled>Update password</button>
         </form>
       </section>
 
@@ -519,9 +519,9 @@
     </footer>
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
-    <script src="supabase-config.js?v=1"></script>
-    <script src="translations.js?v=39"></script>
+    <script src="supabase-config.js?v=2"></script>
+    <script src="translations.js?v=40"></script>
     <script src="countries.js?v=1"></script>
-    <script src="app.js?v=48"></script>
+    <script src="app.js?v=49"></script>
   </body>
 </html>

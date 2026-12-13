@@ -3124,10 +3124,11 @@ async function initializeAdminConsole() {
     return;
   }
   try {
-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
-    supabaseClient = createClient(config.url, config.publishableKey, {
-      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: false }
-    });
+    supabaseClient = await ensureSupabaseClient(8000, { detectSessionInUrl: false });
+    if (!supabaseClient) {
+      showAdminFatal(t("Could not connect. Check your internet connection and try again."));
+      return;
+    }
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
     if (!data.session?.user) {
