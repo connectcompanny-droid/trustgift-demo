@@ -81,6 +81,7 @@ function createEmptyTable() {
     fifoAll: [],
     fifoTotal: 0,
     completedCenters: [],
+    completedTurns: [],
     member: null,
     history: []
   };
@@ -353,6 +354,14 @@ async function loadBoardsState() {
         completedAt: Number(item.completed_at ?? 0),
         donors: Array.isArray(item.donors) ? item.donors : []
       })) : [],
+      completedTurns: Array.isArray(remote.completed_cycles_history) ? remote.completed_cycles_history.map(item => ({
+        queueNumber: Number(item.queue_number),
+        username: String(item.username ?? ""),
+        centerNumber: Number(item.center_number),
+        cycleNumber: Number(item.cycle_number),
+        completedAt: Number(item.completed_at ?? 0),
+        isCurrentUser: item.is_current_user === true
+      })) : [],
       member: remote.member && typeof remote.member === "object" ? {
         queueNumber: remote.member.permanent_queue_number ?? null,
         status: remote.member.status ?? null,
@@ -405,6 +414,16 @@ function renderFifoListHtml(items) {
       <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
     </li>`;
   }).join("")}</ol>`;
+}
+
+function renderCompletedTurnsHtml(items) {
+  if (!items.length) return `<p class="empty-copy">${t("No completed cycles yet.")}</p>`;
+  return `<ol class="fifo-queue-list fifo-permanent-list">${[...items].reverse().map(item => `<li class="fifo-queue-item fifo-completed ${item.isCurrentUser ? "current-member-position" : ""}">
+      <span class="fifo-order">#${item.queueNumber}</span>
+      <strong data-i18n-ignore>@${escapeHtml(item.username)}</strong>
+      <small class="fifo-assigned-center">${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}${item.completedAt ? ` · <time>${formatTimestamp(item.completedAt)}</time>` : ""}</small>
+      <span class="position-status-tag fifo-completed">${t("Completed")}</span>
+    </li>`).join("")}</ol>`;
 }
 
 function renderCompletedCentersHtml(table, showAmounts = false) {
@@ -1688,8 +1707,11 @@ function renderAdminCenterSummary() {
       <p>${activeCenters.map(center => `${t("Center {number}", { number: center.centerNumber })}: ${center.sequenceState === "filling" ? t("Filling now") : t("Waiting turn")} (${center.entriesThisCycle}/${boardPositionCount})`).join(" · ")}</p>
       <h4>${t("Completed Centers")} (${table.completedCenters.length})</h4>
       ${renderCompletedCentersHtml(table, true)}
-      <details class="admin-fifo-full"><summary>${t("FIFO Queue ({total} members)", { total: table.fifoTotal })} · ${t("Complete Member History")}</summary>
+      <details class="admin-fifo-full"><summary>${t("Active FIFO Queue ({total} members)", { total: table.fifoTotal })}</summary>
         ${renderFifoListHtml(table.fifoAll)}
+      </details>
+      <details class="admin-fifo-full"><summary>${t("Completed Cycle History")} (${table.completedTurns.length})</summary>
+        ${renderCompletedTurnsHtml(table.completedTurns)}
       </details>`;
     plan.append(completedBlock);
     summary.append(plan);

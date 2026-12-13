@@ -54,6 +54,7 @@ function createEmptyTable() {
     fifoAll: [],
     fifoTotal: 0,
     completedCenters: [],
+    completedTurns: [],
     member: null,
     history: []
   };
@@ -386,6 +387,14 @@ async function loadBoardsState() {
         completedAt: Number(item.completed_at ?? 0),
         donors: Array.isArray(item.donors) ? item.donors : []
       })) : [],
+      completedTurns: Array.isArray(remote.completed_cycles_history) ? remote.completed_cycles_history.map(item => ({
+        queueNumber: Number(item.queue_number),
+        username: String(item.username ?? ""),
+        centerNumber: Number(item.center_number),
+        cycleNumber: Number(item.cycle_number),
+        completedAt: Number(item.completed_at ?? 0),
+        isCurrentUser: item.is_current_user === true
+      })) : [],
       member: remote.member && typeof remote.member === "object" ? {
         queueNumber: remote.member.permanent_queue_number ?? null,
         status: remote.member.status ?? null,
@@ -473,7 +482,10 @@ function getMemberEntrySummary(table) {
   } else if (status === "rejected") {
     detail = t("No position was assigned to the rejected request.");
   } else if (status === "confirmed") {
-    detail = t("No numbered position was assigned to this approval.");
+    const isQueued = table.member?.queueNumber !== null && table.member?.queueNumber !== undefined;
+    detail = !isQueued && table.completedTurns.some(turn => turn.isCurrentUser)
+      ? t("Your cycle is completed. Submit a new entry to join again.")
+      : t("No numbered position was assigned to this approval.");
   }
 
   return {
@@ -533,7 +545,10 @@ function renderDashboardSummary() {
     ].filter(Boolean).join(" · ");
   } else {
     document.querySelector("#dashboard-queue-number").textContent = "—";
-    document.querySelector("#dashboard-queue-status").textContent = t("No entry approved yet.");
+    document.querySelector("#dashboard-queue-status").textContent =
+      boardState.tables.some(table => table.completedTurns.some(turn => turn.isCurrentUser))
+        ? t("Your cycle is completed. Submit a new entry to join again.")
+        : t("No entry approved yet.");
   }
 
   const nextBoardIndex = boardState.unlockedThrough + 1;
@@ -808,13 +823,23 @@ function renderFifoListHtml(items) {
 }
 
 function renderFifoQueueSection(table) {
-  return `<section class="fifo-queue-panel" aria-label="${t("FIFO Queue")}">
+  return `<section class="fifo-queue-panel" aria-label="${t("Active FIFO Queue")}">
     <div class="fifo-queue-header">
-      <h4>${t("FIFO Queue ({total} members)", { total: table.fifoTotal })}</h4>
+      <h4>${t("Active FIFO Queue ({total} members)", { total: table.fifoTotal })}</h4>
     </div>
-    <p class="fifo-rule-note">${t("Queue numbers are permanent. When a center completes, no member is removed: completed members stay listed as Completed and the queue keeps advancing.")}</p>
+    <p class="fifo-rule-note">${t("Only members still in their cycle are listed. A completed cycle moves to History, and joining again gives a new queue number.")}</p>
     ${renderFifoListHtml(table.fifoAll)}
   </section>`;
+}
+
+function renderCompletedTurnsHtml(items) {
+  if (!items.length) return `<p class="empty-copy">${t("No completed cycles yet.")}</p>`;
+  return `<ol class="fifo-queue-list fifo-permanent-list">${[...items].reverse().map(item => `<li class="fifo-queue-item fifo-completed ${item.isCurrentUser ? "current-member-position" : ""}">
+      <span class="fifo-order">#${item.queueNumber}</span>
+      <strong data-i18n-ignore>@${escapeHtml(item.username)}</strong>
+      <small class="fifo-assigned-center">${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}${item.completedAt ? ` · <time>${formatTimestamp(item.completedAt)}</time>` : ""}</small>
+      <span class="position-status-tag fifo-completed">${t("Completed")}</span>
+    </li>`).join("")}</ol>`;
 }
 
 function renderCompletedCentersHtml(table, showAmounts = false) {
@@ -832,19 +857,27 @@ function renderCompletedCentersHtml(table, showAmounts = false) {
 
 function renderMemberPanel(table) {
   const member = table.member;
-  if (!member || member.queueNumber === null || member.queueNumber === undefined) return "";
-  const statusLabel = fifoStatusMeta({ roleStatus: member.status, queueNumber: member.queueNumber }).label;
+  if (!member) return "";
+  const isQueued = member.queueNumber !== null && member.queueNumber !== undefined;
+  const completedTurns = table.completedTurns.filter(turn => turn.isCurrentUser);
+  if (!isQueued && !completedTurns.length && !member.transactions.length) return "";
+  const statusLabel = isQueued
+    ? fifoStatusMeta({ roleStatus: member.status, queueNumber: member.queueNumber }).label
+    : t("Not in the active queue");
   const money = value => formatNumber(value);
   const when = value => value ? formatTimestamp(new Date(value).getTime()) : "—";
   const statusName = { pending: "Pending", confirmed: "Confirmed", rejected: "Rejected" };
   return `<section class="member-queue-panel" aria-label="${t("Your queue record")}">
     <h4>${t("Your queue record")}</h4>
     <dl class="member-queue-facts">
-      <div><dt>${t("Permanent Queue #")}</dt><dd>#${member.queueNumber}</dd></div>
+      <div><dt>${t("Permanent Queue #")}</dt><dd>${isQueued ? `#${member.queueNumber}` : "—"}</dd></div>
       <div><dt>${t("Current Queue Position")}</dt><dd>${statusLabel}</dd></div>
       <div><dt>${t("Assigned Center")}</dt><dd>${member.assignedCenter ? t("Center {number}", { number: member.assignedCenter }) : "—"}</dd></div>
       <div><dt>${t("Current Status")}</dt><dd>${statusLabel}</dd></div>
     </dl>
+    <details class="member-queue-details"><summary>${t("Your completed cycles")} (${completedTurns.length})</summary>
+      ${renderCompletedTurnsHtml(completedTurns)}
+    </details>
     <details class="member-queue-details"><summary>${t("Donation History")} (${member.donationsSent.length})</summary>
       ${member.donationsSent.length ? `<ul>${member.donationsSent.map(item => `<li><time>${when(item.confirmed_at)}</time> <strong>${money(item.amount)}</strong> ${item.center_number ? `· ${t("Center {number}", { number: item.center_number })}` : ""}</li>`).join("")}</ul>` : `<p class="empty-copy">${t("No records yet.")}</p>`}
     </details>
@@ -1365,6 +1398,7 @@ function renderBoard(index) {
     ${tenPositionsSection}
     ${renderMemberPanel(table)}
     ${renderFifoQueueSection(table)}
+    <section class="completed-centers-panel"><h4>${t("Completed Cycle History")} (${table.completedTurns.length})</h4>${renderCompletedTurnsHtml(table.completedTurns)}</section>
     <section class="completed-centers-panel"><h4>${t("Completed Centers")}</h4>${renderCompletedCentersHtml(table)}</section>
     ${joinSection}
     <details class="demo-history">
