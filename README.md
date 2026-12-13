@@ -33,7 +33,7 @@ demo points only.
    - [`supabase/migrations/20261209203400_admin_platform_member_directory.sql`](./supabase/migrations/20261209203400_admin_platform_member_directory.sql)
    - [`supabase/migrations/20261209210000_sequential_center_cascade.sql`](./supabase/migrations/20261209210000_sequential_center_cascade.sql)
    - Then every later file in `supabase/migrations/` in filename order, ending with
-     [`20261213150000_separate_active_fifo_and_history.sql`](./supabase/migrations/20261213150000_separate_active_fifo_and_history.sql)
+     [`20261213160000_dynamic_fifo_queue_positions.sql`](./supabase/migrations/20261213160000_dynamic_fifo_queue_positions.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of

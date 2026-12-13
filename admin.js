@@ -408,7 +408,7 @@ function renderFifoListHtml(items) {
     const meta = fifoStatusMeta(item);
     const centerTag = item.assignedCenter ? `<small class="fifo-assigned-center">${t("Center {number}", { number: item.assignedCenter })}</small>` : "";
     return `<li class="fifo-queue-item ${meta.cssClass} ${item.isCurrentUser ? "current-member-position" : ""}">
-      <span class="fifo-order">#${item.queueNumber}</span>
+      <span class="fifo-order" title="${t("Current Queue Position")}">#${item.queueNumber}</span>
       <strong data-i18n-ignore>@${escapeHtml(item.username)}${item.isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
       ${centerTag}
       <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
@@ -419,7 +419,7 @@ function renderFifoListHtml(items) {
 function renderCompletedTurnsHtml(items) {
   if (!items.length) return `<p class="empty-copy">${t("No completed cycles yet.")}</p>`;
   return `<ol class="fifo-queue-list fifo-permanent-list">${[...items].reverse().map(item => `<li class="fifo-queue-item fifo-completed ${item.isCurrentUser ? "current-member-position" : ""}">
-      <span class="fifo-order">#${item.queueNumber}</span>
+      <span class="fifo-order">${t("Entry no. {number}", { number: item.queueNumber })}</span>
       <strong data-i18n-ignore>@${escapeHtml(item.username)}</strong>
       <small class="fifo-assigned-center">${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}${item.completedAt ? ` · <time>${formatTimestamp(item.completedAt)}</time>` : ""}</small>
       <span class="position-status-tag fifo-completed">${t("Completed")}</span>

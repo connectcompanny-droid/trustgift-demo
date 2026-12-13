@@ -814,7 +814,7 @@ function renderFifoListHtml(items) {
     const meta = fifoStatusMeta(item);
     const centerTag = item.assignedCenter ? `<small class="fifo-assigned-center">${t("Center {number}", { number: item.assignedCenter })}</small>` : "";
     return `<li class="fifo-queue-item ${meta.cssClass} ${item.isCurrentUser ? "current-member-position" : ""}">
-      <span class="fifo-order">#${item.queueNumber}</span>
+      <span class="fifo-order" title="${t("Current Queue Position")}">#${item.queueNumber}</span>
       <strong data-i18n-ignore>@${escapeHtml(item.username)}${item.isCurrentUser ? ` · ${t("Your position")}` : ""}</strong>
       ${centerTag}
       <span class="position-status-tag ${meta.cssClass}">${meta.label}</span>
@@ -827,7 +827,7 @@ function renderFifoQueueSection(table) {
     <div class="fifo-queue-header">
       <h4>${t("Active FIFO Queue ({total} members)", { total: table.fifoTotal })}</h4>
     </div>
-    <p class="fifo-rule-note">${t("Only members still in their cycle are listed. A completed cycle moves to History, and joining again gives a new queue number.")}</p>
+    <p class="fifo-rule-note">${t("Positions are live: when a member completes a cycle, everyone behind moves up. Joining again places you at the end of the line.")}</p>
     ${renderFifoListHtml(table.fifoAll)}
   </section>`;
 }
@@ -835,7 +835,7 @@ function renderFifoQueueSection(table) {
 function renderCompletedTurnsHtml(items) {
   if (!items.length) return `<p class="empty-copy">${t("No completed cycles yet.")}</p>`;
   return `<ol class="fifo-queue-list fifo-permanent-list">${[...items].reverse().map(item => `<li class="fifo-queue-item fifo-completed ${item.isCurrentUser ? "current-member-position" : ""}">
-      <span class="fifo-order">#${item.queueNumber}</span>
+      <span class="fifo-order">${t("Entry no. {number}", { number: item.queueNumber })}</span>
       <strong data-i18n-ignore>@${escapeHtml(item.username)}</strong>
       <small class="fifo-assigned-center">${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}${item.completedAt ? ` · <time>${formatTimestamp(item.completedAt)}</time>` : ""}</small>
       <span class="position-status-tag fifo-completed">${t("Completed")}</span>
@@ -870,8 +870,7 @@ function renderMemberPanel(table) {
   return `<section class="member-queue-panel" aria-label="${t("Your queue record")}">
     <h4>${t("Your queue record")}</h4>
     <dl class="member-queue-facts">
-      <div><dt>${t("Permanent Queue #")}</dt><dd>${isQueued ? `#${member.queueNumber}` : "—"}</dd></div>
-      <div><dt>${t("Current Queue Position")}</dt><dd>${statusLabel}</dd></div>
+      <div title="${t("Your live position in the active line. It moves up when members ahead of you complete their cycle.")}"><dt>${t("Current Queue Position")}</dt><dd>${isQueued ? `#${member.queueNumber}` : "—"}</dd></div>
       <div><dt>${t("Assigned Center")}</dt><dd>${member.assignedCenter ? t("Center {number}", { number: member.assignedCenter }) : "—"}</dd></div>
       <div><dt>${t("Current Status")}</dt><dd>${statusLabel}</dd></div>
     </dl>
@@ -914,7 +913,7 @@ function renderTablesNow() {
           <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
           <div><span>${t("Beneficiary ID")}</span><strong data-i18n-ignore>${table.centerId || t("Unassigned")}</strong></div>
           ${centerSummaryRows}
-          ${table.member?.queueNumber !== null && table.member?.queueNumber !== undefined ? `<div><span>${t("Permanent Queue #")}</span><strong>#${table.member.queueNumber}</strong></div>
+          ${table.member?.queueNumber !== null && table.member?.queueNumber !== undefined ? `<div title="${t("Your live position in the active line. It moves up when members ahead of you complete their cycle.")}"><span>${t("Current Queue Position")}</span><strong>#${table.member.queueNumber}</strong></div>
           <div><span>${t("Current Status")}</span><strong>${fifoStatusMeta({ roleStatus: table.member.status, queueNumber: table.member.queueNumber }).label}</strong></div>
           <div><span>${t("Assigned Center")}</span><strong>${table.member.assignedCenter ? t("Center {number}", { number: table.member.assignedCenter }) : "—"}</strong></div>` : ""}
           <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardPositionCount}</strong></div>
