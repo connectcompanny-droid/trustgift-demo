@@ -332,7 +332,7 @@
               <label>First name<input name="firstName" autocomplete="given-name"></label>
               <label>Last name<input name="lastName" autocomplete="family-name"></label>
               <label>Username<input name="username" readonly></label>
-              <label>Country<select name="country" id="profile-country"><option value="Brazil">Brazil</option><option value="Canada">Canada</option><option value="France">France</option><option value="Haiti">Haiti</option><option value="Spain">Spain</option><option value="United States">United States</option></select></label>
+              <label>Country<select name="country" id="profile-country" autocomplete="country-name"><option value="Brazil">Brazil</option><option value="Canada">Canada</option><option value="France">France</option><option value="Haiti">Haiti</option><option value="Spain">Spain</option><option value="United States">United States</option></select></label>
             </div>
             <label class="privacy-setting"><input type="checkbox" id="leaderboard-opt-in" name="leaderboardOptIn"> Show my username and country in the public leaderboard</label>
             <p class="field-hint">Only members who opt in are listed. You can change this anytime.</p>
@@ -344,8 +344,8 @@
           <form class="surface-card profile-section" id="profile-contact-form">
             <div class="profile-section-title"><h2>☎&nbsp; Contact</h2><p>Visible only to you and authorized Support agents.</p></div>
             <div class="field-row contact-fields">
-              <label>Phone<span class="phone-inputs"><select name="phoneCountry" aria-label="Phone country code"><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="phone" type="tel" placeholder="Number"></span></label>
-              <label>WhatsApp<span class="phone-inputs"><select name="whatsappCountry" aria-label="WhatsApp country code"><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="whatsapp" type="tel" placeholder="Number"></span></label>
+              <label>Phone<span class="phone-inputs"><select name="phoneCountry" aria-label="Phone country code"><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Number"></span></label>
+              <label>WhatsApp<span class="phone-inputs"><select name="whatsappCountry" aria-label="WhatsApp country code"><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Number"></span></label>
             </div>
             <p class="field-hint">Visible only to you and authorized support agents.</p>
             <p class="auth-status" id="profile-contact-status" role="status"></p>
@@ -403,10 +403,10 @@
             <label>Confirm the password<div class="password-field"><input name="confirmPassword" type="password" autocomplete="new-password" placeholder="••••••••" minlength="8" required><button class="show-password" type="button" aria-label="Show password">◎</button></div></label>
           </div>
           <label>Referral code (optional)<input class="referral-code" name="referralCode" autocomplete="off"></label>
-          <label>Country<select name="country" id="country-select" required><option value="">Choose your country</option><option value="Brazil">Brazil</option><option value="Canada">Canada</option><option value="France">France</option><option value="Haiti">Haiti</option><option value="Spain">Spain</option><option value="United States">United States</option></select></label>
+          <label>Country<select name="country" id="country-select" autocomplete="country-name" required><option value="">Choose your country</option><option value="Brazil">Brazil</option><option value="Canada">Canada</option><option value="France">France</option><option value="Haiti">Haiti</option><option value="Spain">Spain</option><option value="United States">United States</option></select></label>
           <div class="field-row phone-row">
-            <label>Phone (optional)<span class="phone-inputs"><select name="phoneCountry" aria-label="Phone country"><option value="">Country</option><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="phone" placeholder="Number" type="tel"></span></label>
-            <label>WhatsApp (optional)<span class="phone-inputs"><select name="whatsappCountry" aria-label="WhatsApp country"><option value="">Country</option><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="whatsapp" placeholder="Number" type="tel"></span></label>
+            <label>Phone (optional)<span class="phone-inputs"><select name="phoneCountry" aria-label="Phone country"><option value="">Country</option><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="phone" placeholder="Number" type="tel" inputmode="tel" autocomplete="tel-national"></span></label>
+            <label>WhatsApp (optional)<span class="phone-inputs"><select name="whatsappCountry" aria-label="WhatsApp country"><option value="">Country</option><option value="+1">+1</option><option value="+33">+33</option><option value="+34">+34</option><option value="+55">+55</option><option value="+509">+509</option></select><input name="whatsapp" placeholder="Number" type="tel" inputmode="tel" autocomplete="tel-national"></span></label>
           </div>
           <p class="field-hint">Contact details remain private to you and authorized Support agents.</p>
           <hr>
@@ -533,7 +533,7 @@
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
     <script src="translations.js?v=41"></script>
-    <script src="countries.js?v=1"></script>
-    <script src="app.js?v=50"></script>
+    <script src="countries.js?v=2"></script>
+    <script src="app.js?v=51"></script>
   </body>
 </html>

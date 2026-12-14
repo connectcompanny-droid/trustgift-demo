@@ -1964,6 +1964,7 @@ async function loadProfile(user) {
   contactForm.elements.phone.value = contacts?.phone_number ?? "";
   contactForm.elements.whatsappCountry.value = contacts?.whatsapp_country_code ?? "+1";
   contactForm.elements.whatsapp.value = contacts?.whatsapp_number ?? "";
+  applyCountryDialCode(contactForm, profile.country, { keepFilledNumbers: true });
   profileMethods.splice(0, profileMethods.length, ...(methods ?? []));
   renderProfileMethods();
   document.querySelector("#profile-private-details").textContent = `${user.email || ""} · Invite code ${profile.referral_code}`;
@@ -2726,9 +2727,64 @@ profileInfoForm.addEventListener("submit", async event => {
   }
 });
 
+// Guadeloupe (+590): the calling code is stored apart from the number, so the number must
+// not repeat it, nor keep the French national leading 0 (0690 12 34 56 -> 690123456).
+const CONTACT_FIELDS = [["phoneCountry", "phone"], ["whatsappCountry", "whatsapp"]];
+const autoDialPrevious = new WeakMap();
+
+function applyPhonePrefix(select, input) {
+  const compact = input.value.replace(/[\s().-]/g, "");
+  if (/^(\+|00)590/.test(compact)) select.value = "+590";
+  if (select.value !== "+590" || !compact) return;
+  input.value = compact
+    .replace(/^(\+|00)590/, "")
+    .replace(/^590(?=\d{9,10}$)/, "")
+    .replace(/^0/, "");
+}
+
+function normalizeContactNumbers(form) {
+  CONTACT_FIELDS.forEach(([select, input]) => applyPhonePrefix(form.elements[select], form.elements[input]));
+}
+
+// Applies the country's calling code, and restores the earlier choice when the member
+// switches to another country without having changed the code themselves.
+function applyCountryDialCode(form, country, { keepFilledNumbers = false } = {}) {
+  const dial = window.TRUSTGIFT_COUNTRIES?.autoDialFor(country) ?? "";
+  CONTACT_FIELDS.forEach(([selectName, inputName]) => {
+    const select = form.elements[selectName];
+    const input = form.elements[inputName];
+    const applied = autoDialPrevious.get(select);
+    autoDialPrevious.delete(select);
+    if (keepFilledNumbers && input.value.trim()) return;
+    if (dial) {
+      autoDialPrevious.set(select, { dial, previous: applied ? applied.previous : select.value });
+      select.value = dial;
+      applyPhonePrefix(select, input);
+    } else if (applied && select.value === applied.dial) {
+      select.value = applied.previous;
+    }
+  });
+}
+
+["#join-form", "#profile-contact-form"].forEach(selector => {
+  const form = document.querySelector(selector);
+  CONTACT_FIELDS.forEach(([selectName, inputName]) => {
+    const select = form.elements[selectName];
+    const input = form.elements[inputName];
+    [select, input].forEach(field => field.addEventListener("change", () => applyPhonePrefix(select, input)));
+  });
+});
+document.querySelector("#country-select").addEventListener("change", event => {
+  applyCountryDialCode(event.target.form, event.target.value);
+});
+document.querySelector("#profile-country").addEventListener("change", event => {
+  applyCountryDialCode(document.querySelector("#profile-contact-form"), event.target.value, { keepFilledNumbers: true });
+});
+
 document.querySelector("#profile-contact-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = event.currentTarget;
+  normalizeContactNumbers(form);
   const formData = new FormData(form);
   const phone = String(formData.get("phone")).trim();
   const whatsapp = String(formData.get("whatsapp")).trim();
@@ -3073,6 +3129,7 @@ joinForm.addEventListener("submit", async event => {
     joinForm.elements.confirmPassword.focus();
     return;
   }
+  normalizeContactNumbers(joinForm);
   if ((joinForm.elements.phone.value.trim() && !joinForm.elements.phoneCountry.value)
       || (joinForm.elements.whatsapp.value.trim() && !joinForm.elements.whatsappCountry.value)) {
     showToast("Choose a country calling code for each contact number.");
