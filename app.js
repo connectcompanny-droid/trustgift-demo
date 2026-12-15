@@ -1075,7 +1075,7 @@ function renderPlanAttachment(index) {
       <span data-plan-payment-amount></span>
       <code data-i18n-ignore data-plan-payment-wallet></code>
       <p data-plan-payment-warning></p>
-      <p class="multiwallet-note" role="note"><strong>Multi-Wallet</strong> ${t("Each token and network has its own wallet address. Check the token and the network before you send funds or submit your proof.")}</p>
+      <p class="multiwallet-note" role="note"><strong>Multi-Wallet</strong> ${t("Multiple wallet addresses are supported: use a different address for each token (USDT or USDC) and network (BEP20, TRC20, ERC20, Polygon). Each pair has its own matching address: check it before you send funds or submit your proof.")}</p>
       <button class="button copy-plan-address" type="button" data-copy-plan-address>▢&nbsp; ${t("Copy address")}</button>
     </div>
     <div>
@@ -1618,7 +1618,7 @@ function renderBoard(index) {
 
   const joinSection = `<section class="demo-join-board">
     <h4>${t("Join this board")}</h4>
-    <p>${t("A valid BEP-20 USDT address and a proof are required before your request can be reviewed. Enter the address and select a file below.")}</p>
+    <p>${t("Multiple wallet addresses are supported. Choose your token and network, enter a valid address for that network, and add a proof so your request can be reviewed.")}</p>
     ${renderMemberEntryProgress(table)}
     ${renderPlanAttachment(index)}
   </section>`;

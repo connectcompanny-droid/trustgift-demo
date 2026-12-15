@@ -90,7 +90,7 @@ values
   ('USDT', 'BEP20', 'BNB Smart Chain', '0xeb19059D61092F21F87f3034a32dbE3E5f1Af961', true),
   ('USDT', 'TRC20', 'TRON', 'TVA9wogFKG2Ts6im3SRLD2W5gCY1GUi2MY', true),
   ('USDT', 'POLYGON', 'Polygon', '0xeb19059D61092F21F87f3034a32dbE3E5f1Af961', true),
-  ('USDT', 'ERC20', 'Ethereum', null, false),
+  ('USDT', 'ERC20', 'Ethereum', '0xeb19059D61092F21F87f3034a32dbE3E5f1Af961', true),
   ('USDC', 'ERC20', 'Ethereum', null, false),
   ('USDC', 'POLYGON', 'Polygon', '0xeb19059d61092f21f87f3034a32dbe3e5f1af961', true),
   ('USDC', 'TRC20', 'TRON', null, false)
