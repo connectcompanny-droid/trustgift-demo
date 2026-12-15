@@ -18,7 +18,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <link rel="stylesheet" href="styles.css?v=37">
+    <link rel="stylesheet" href="styles.css?v=38">
   </head>
   <body>
     <header class="site-header">
@@ -258,6 +258,16 @@
             </label>
           </div>
           <section class="surface-card referral-empty dashboard-referrals-list" id="referral-list" aria-live="polite"><p>Sign in to view referrals.</p></section>
+          <section class="commissions-panel" id="commissions-panel" aria-labelledby="commissions-heading">
+            <h2 id="commissions-heading">My referral commissions</h2>
+            <p class="commissions-intro">You earn 10% of every confirmed $15 board entry made by a member who joined with your link. Only you can see this.</p>
+            <div class="referral-stats commissions-stats">
+              <article class="surface-card"><strong id="commissions-count">0</strong><span>Referred members confirmed on the $15 board</span></article>
+              <article class="surface-card"><strong id="commissions-total" data-i18n-ignore>$0.00</strong><span>Total commission earned</span></article>
+            </div>
+            <section class="surface-card" id="commissions-referrals" aria-live="polite"></section>
+            <section class="surface-card" id="commissions-history" aria-live="polite"></section>
+          </section>
         </div>
       </section>
 
@@ -532,8 +542,8 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=42"></script>
+    <script src="translations.js?v=43"></script>
     <script src="countries.js?v=2"></script>
-    <script src="app.js?v=51"></script>
+    <script src="app.js?v=52"></script>
   </body>
 </html>

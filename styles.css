@@ -905,6 +905,17 @@ body:not(.view-dashboard) .site-footer { margin-top: 0; }
 }
 
 .admin-invite-role { width: 100%; min-height: 44px; margin: 0 0 12px; padding: 9px 11px; border: 1px solid #2a2b2f; border-radius: 12px; color: #eef0f3; background: #08090b; font: inherit; }
+.commissions-panel { display: grid; gap: 12px; margin-top: 22px; }
+.commissions-panel h2 { margin: 0; font-size: 20px; }
+.commissions-panel h3 { margin: 0 0 10px; font-size: 15px; }
+.commissions-intro { margin: 0; color: #8a97ad; font-size: 13px; line-height: 1.5; }
+.commissions-stats { grid-template-columns: repeat(2, 1fr); margin-bottom: 0; }
+.commissions-stats .surface-card:nth-child(2) strong { color: var(--lime); }
+.commission-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #202124; }
+.commission-row:last-child { border-bottom: 0; }
+.commission-row > div { display: grid; min-width: 0; gap: 2px; }
+.commission-row small { color: #75839b; overflow-wrap: anywhere; }
+.commission-amount { color: var(--lime); font-weight: 700; white-space: nowrap; }
 .admin-user-reintegrate { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap: 8px; }
 .admin-user-reintegrate .admin-user-reintegrate-plan { min-width: 0; }
 .admin-user-actions .admin-user-reintegrate-button { border-color: #2f7a57; color: #c9f5de; background: #12281d; }

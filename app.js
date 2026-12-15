@@ -1885,6 +1885,8 @@ function setSignedOutView() {
   document.querySelector("#dashboard-directs").textContent = "—";
   referralProgressCache = [];
   renderReferralNetwork();
+  referralCommissions = null;
+  renderReferralCommissions();
   document.querySelector("#referrals-code").textContent = "—";
   document.querySelector("#referrals-paid").textContent = "0";
   document.querySelector("#referrals-awaiting-payment").textContent = "0";
@@ -1954,6 +1956,7 @@ async function loadProfile(user) {
   referralsCache = referrals ?? [];
   referralProgressCache = referralProgress ?? [];
   renderReferralNetwork();
+  loadReferralCommissions();
   document.querySelector("#profile-info-form").elements.firstName.value = profile.first_name;
   document.querySelector("#profile-info-form").elements.lastName.value = profile.last_name;
   document.querySelector("#profile-info-form").elements.username.value = profile.username;
@@ -2277,6 +2280,74 @@ document.querySelector(".secondary-copy").addEventListener("click", async event 
 
 let referralProgressCache = [];
 let referralProgressFilter = "all";
+
+// "My referral commissions": the RPC only ever returns the signed-in member's own rows.
+let referralCommissions = null;
+const formatCommission = value => `$${Number(value ?? 0).toFixed(2)}`;
+
+async function loadReferralCommissions() {
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_referral_commissions");
+    if (error) throw error;
+    referralCommissions = data;
+  } catch (error) {
+    console.warn("Could not load referral commissions.", error);
+    referralCommissions = { error: true };
+  }
+  renderReferralCommissions();
+}
+
+function renderReferralCommissions() {
+  const panel = document.querySelector("#commissions-panel");
+  if (!panel) return;
+  const data = referralCommissions && !referralCommissions.error ? referralCommissions : null;
+  document.querySelector("#commissions-count").textContent = String(data?.total_referrals_count ?? 0);
+  document.querySelector("#commissions-total").textContent = formatCommission(data?.total_commission_amount);
+
+  const fill = (selector, title, rows, buildRow, emptyText) => {
+    const box = document.querySelector(selector);
+    box.replaceChildren();
+    const heading = document.createElement("h3");
+    heading.textContent = t(title);
+    box.append(heading);
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-copy";
+      empty.textContent = t(referralCommissions?.error ? "Could not load your commissions. Try again later." : emptyText);
+      box.append(empty);
+      return;
+    }
+    rows.forEach(item => box.append(buildRow(item)));
+  };
+  const row = (name, detail, amount) => {
+    const article = document.createElement("article");
+    article.className = "commission-row";
+    const identity = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.dataset.i18nIgnore = "";
+    strong.textContent = `@${name}`;
+    const small = document.createElement("small");
+    small.dataset.i18nIgnore = "";
+    small.textContent = detail;
+    identity.append(strong, small);
+    const value = document.createElement("span");
+    value.className = "commission-amount";
+    value.dataset.i18nIgnore = "";
+    value.textContent = `+${formatCommission(amount)}`;
+    article.append(identity, value);
+    return article;
+  };
+  fill("#commissions-referrals", "Referred members and commission per member", data?.referrals ?? [],
+    item => row(item.referred_username,
+      `${item.entries} × ${t("confirmed entry")} · ${formatTimestamp(new Date(item.last_at).getTime())}`,
+      item.commission_amount),
+    "No referred member has been confirmed on the $15 board yet.");
+  fill("#commissions-history", "Commission history", data?.commissions ?? [],
+    item => row(item.referred_username,
+      `${item.plan_key} · ${formatCommission(item.entry_amount)} × ${Math.round(item.commission_rate * 100)}% · ${formatTimestamp(new Date(item.created_at).getTime())}`,
+      item.commission_amount),
+    "No commission has been credited yet.");
+}
 
 function renderReferralNetwork() {
   const list = document.querySelector("#referral-list");
