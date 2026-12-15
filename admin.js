@@ -1147,7 +1147,17 @@ function createAdminMemberCard(member) {
       button.title = t("Administrator accounts and your own account cannot be blocked or deleted.");
     });
   }
-  actions.append(promote, demote, block, remove);
+  // Re-enters a member who already completed a cycle in the chosen board: separate from demotion.
+  const reintegrate = document.createElement("div");
+  reintegrate.className = "admin-user-reintegrate";
+  const reintegratePlan = document.createElement("select");
+  reintegratePlan.className = "admin-user-reintegrate-plan";
+  reintegratePlan.setAttribute("aria-label", t("Board to reintegrate into"));
+  levels.forEach(level => reintegratePlan.append(new Option(level.name, level.key)));
+  const reintegrateButton = createAdminActionButton("Reintegrate into board", "reintegrate", "admin-user-reintegrate-button");
+  reintegrateButton.disabled = member.is_blocked;
+  reintegrate.append(reintegratePlan, reintegrateButton);
+  actions.append(promote, demote, reintegrate, block, remove);
   side.append(attachment, actions);
 
   card.append(heading, plans, side);
@@ -1786,6 +1796,7 @@ async function runAdminUserAction(card, button, task, successMessage) {
   status.textContent = t("Working…");
   try {
     await task();
+    if (typeof successMessage === "function") successMessage = successMessage();
     status.textContent = successMessage;
     try {
       await loadBoardsState();
@@ -1921,6 +1932,21 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
       });
       if (error) throw error;
     }, t("{user} was demoted to {plan}.", { user: label, plan: toPlan }));
+  } else if (action === "reintegrate") {
+    const planKey = button.parentElement.querySelector(".admin-user-reintegrate-plan").value;
+    const plan = levels.find(level => level.key === planKey);
+    if (!plan) return;
+    if (!window.confirm(t("Reintegrate {user} into {plan}? No new payment or proof is required. They are added at the end of the {plan} queue without moving anyone already waiting, and their plan, unlocks and history stay unchanged.", { user: label, plan: plan.name }))) return;
+    let result = null;
+    await runAdminUserAction(card, button, async () => {
+      const { data, error } = await supabaseClient.rpc("admin_reintegrate_member_in_board", {
+        p_user_id: userId, p_plan_key: plan.key
+      });
+      if (error) throw error;
+      result = data;
+    }, () => t("{user} was reintegrated into {plan} at position {position}.", {
+      user: label, plan: plan.name, position: result?.live_position ?? "?"
+    }));
   } else if (action === "move-up" || action === "move-down" || action === "move-to") {
     const planKey = button.dataset.planKey;
     let target;
