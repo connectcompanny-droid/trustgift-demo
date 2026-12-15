@@ -167,6 +167,9 @@ h1, h2, p { margin-top: 0; }
 .plan-payment-address > [data-plan-payment-amount] { grid-column: 1 / -1; padding: 0; border: 0; border-radius: 0; color: #e7e8eb; background: none; font-size: 12px; font-weight: 700; }
 .plan-payment-address code.is-unavailable { color: #ff9d9d; user-select: none; }
 .plan-payment-address .copy-plan-address:disabled { opacity: .45; cursor: not-allowed; }
+.multiwallet-note { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #455b17; border-radius: 10px; color: #cfe58a; background: #101609; font-size: 11.5px; line-height: 1.5; }
+.multiwallet-note strong { color: var(--lime); }
+.plan-payment-address > .multiwallet-note { grid-column: 1 / -1; }
 .profile-payment-network-label { display: block; margin-top: 12px; color: #e1e4e9; font-size: 12px; font-weight: 700; }
 .profile-payment-network-label select { margin-top: 6px; }
 .plan-proof-select { position: relative; width: 100%; }

@@ -1095,7 +1095,7 @@ function createAdminMemberCard(member) {
     if (preferenceText) {
       const line = document.createElement("p");
       line.className = "admin-member-no-plans";
-      line.textContent = t("Chosen receiving network: {choice}", { choice: preferenceText });
+      line.textContent = t("Multi-Wallet choice: {choice}", { choice: preferenceText });
       plans.append(line);
     }
   }
@@ -1104,7 +1104,7 @@ function createAdminMemberCard(member) {
     wallet.className = "admin-member-wallet";
     const walletLabel = document.createElement("span");
     walletLabel.textContent = choices?.request_network
-      ? t("Receiving wallet ({choice})", { choice: `${choices.request_token} · ${CRYPTO.networkLabel(choices.request_network)}` })
+      ? t("Multi-Wallet receiving wallet ({choice})", { choice: `${choices.request_token} · ${CRYPTO.networkLabel(choices.request_network)}` })
       : t("Receiving wallet");
     const walletRow = document.createElement("div");
     walletRow.className = "admin-member-wallet-row";
@@ -3381,6 +3381,9 @@ function createAdminWalletRow(wallet) {
   note.textContent = t(isTron
     ? "TRON address: starts with T, 34 characters."
     : "EVM address: starts with 0x, 42 characters. Check that it supports this network.");
+  if (wallet.network_code === "POLYGON") {
+    note.textContent += ` ${t("USDT and USDC on Polygon are separate entries, even if they use the same address.")}`;
+  }
   if (wallet.updated_at) {
     note.textContent += ` · ${t("Updated")} ${formatTimestamp(new Date(wallet.updated_at).getTime())}`;
   }

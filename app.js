@@ -1075,6 +1075,7 @@ function renderPlanAttachment(index) {
       <span data-plan-payment-amount></span>
       <code data-i18n-ignore data-plan-payment-wallet></code>
       <p data-plan-payment-warning></p>
+      <p class="multiwallet-note" role="note"><strong>Multi-Wallet</strong> ${t("Each token and network has its own wallet address. Check the token and the network before you send funds or submit your proof.")}</p>
       <button class="button copy-plan-address" type="button" data-copy-plan-address>▢&nbsp; ${t("Copy address")}</button>
     </div>
     <div>
@@ -1758,7 +1759,9 @@ grid.addEventListener("change", event => {
     proofCard.querySelector("[data-plan-usdt-address]").value = "";
   }
   draft.option = next.key;
-  setPlanProofStatus(index, "");
+  setPlanProofStatus(index, t("Option changed to {token} on {network}. This wallet only works on that network: check it before you send.", {
+    token: next.token, network: CRYPTO.networkLabel(next.network)
+  }));
 });
 
 grid.addEventListener("input", event => {
@@ -2338,7 +2341,7 @@ function updateNetworkWarning() {
   networkWarning.textContent = t("Send only {currency} over {network}. A transfer on another network may be lost.", {
     currency: selectedPaymentCurrency,
     network
-  });
+  }) + " " + t("Each token and network has its own wallet address: never mix them.");
   cryptoAddress.placeholder = CRYPTO.family(paymentNetwork.value) === "tron" ? "T..." : "0x...";
 }
 

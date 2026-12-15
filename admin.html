@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
     <link rel="stylesheet" href="styles.css?v=38">
-    <link rel="stylesheet" href="admin.css?v=6">
+    <link rel="stylesheet" href="admin.css?v=7">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -349,7 +349,7 @@
               </div>
             </section>
             <section class="surface-card admin-wallets" id="admin-wallets" aria-labelledby="admin-wallets-title">
-              <div class="profile-section-title"><h2 id="admin-wallets-title">Payment wallets</h2><p>One receiving address per token and network. A member is only ever shown the address of the exact option they choose. Leave an address empty and save to switch that option off.</p></div>
+              <div class="profile-section-title"><h2 id="admin-wallets-title">Multi-Wallet manager</h2><p>Configure and maintain a separate receiving address for each token and network pair. Two pairs may use the same address (for example USDT and USDC on Polygon) but they stay independent entries. A member is only ever shown the address of the exact option they choose. Leave an address empty and save to switch that option off.</p></div>
               <div class="admin-wallet-list" id="admin-wallet-list"><p>Loading…</p></div>
               <p class="auth-status" id="admin-wallet-status" role="status"></p>
             </section>
@@ -471,8 +471,8 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=46"></script>
+    <script src="translations.js?v=47"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="admin.js?v=10"></script>
+    <script src="admin.js?v=11"></script>
   </body>
 </html>
