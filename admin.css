@@ -58,3 +58,30 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-reset-confirm { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px dashed #e0505c; border-radius: 12px; background: #0e0507; }
 .admin-reset-word { display: grid; gap: 6px; color: #f0d4d7; font-size: 13px; }
 .admin-reset-word input { min-height: 44px; padding: 8px 12px; border: 1px solid #e0505c; border-radius: 10px; color: #fff; background: #1b0a0d; font: inherit; letter-spacing: .08em; }
+
+/* Sponsorships */
+.admin-sponsor-views { display: flex; gap: 8px; margin: 12px 0 4px; }
+.admin-sponsor-views [aria-pressed="true"] { border-color: #8c69c2; color: #f0e5ff; background: #2a1d3d; }
+.admin-sponsor-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 12px 0; }
+.admin-sponsor-kpis .surface-card { display: grid; gap: 3px; padding: 13px; }
+.admin-sponsor-kpis strong { color: #f3e6b3; font-size: 22px; }
+.admin-sponsor-kpis span { color: #9992a4; font-size: 12px; }
+.admin-sponsor-row { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(110px, 1fr) 90px 90px 100px auto; align-items: center; gap: 10px; padding: 10px 6px; border-bottom: 1px solid #25222f; font-size: 13px; }
+.admin-sponsor-head { color: #9992a4; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.admin-sponsor-member { display: grid; min-width: 0; gap: 2px; }
+.admin-sponsor-member small, .admin-sponsor-line small { color: #8f87a0; overflow-wrap: anywhere; }
+.admin-sponsor-money { color: #9be7b6; font-weight: 700; }
+.admin-sponsor-inspect { min-height: 36px; padding: 6px 12px; font-size: 12px; }
+.admin-sponsor-person-head { display: grid; gap: 4px; margin: 14px 0; }
+.admin-sponsor-person-head h3 { margin: 0; font-size: 20px; }
+.admin-sponsor-person-head p { margin: 0; color: #b9b3c5; font-size: 13px; }
+.admin-sponsor-block { display: grid; gap: 8px; margin: 12px 0; padding: 14px; }
+.admin-sponsor-block h4 { margin: 0; font-size: 14px; }
+.admin-sponsor-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.admin-sponsor-referral { display: grid; grid-template-columns: minmax(200px, 1.6fr) auto minmax(140px, 1fr) minmax(150px, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #25222f; font-size: 13px; }
+.admin-sponsor-referral:last-child { border-bottom: 0; }
+@media (max-width: 899px) {
+  .admin-sponsor-head { display: none; }
+  .admin-sponsor-row, .admin-sponsor-referral { grid-template-columns: 1fr 1fr; }
+  .admin-sponsor-row .admin-sponsor-member, .admin-sponsor-referral .admin-sponsor-member { grid-column: 1 / -1; }
+}

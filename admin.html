@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
     <link rel="stylesheet" href="styles.css?v=38">
-    <link rel="stylesheet" href="admin.css?v=4">
+    <link rel="stylesheet" href="admin.css?v=5">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -44,6 +44,7 @@
         <div class="admin-tabs" role="tablist" aria-label="Administrator sections">
             <button class="admin-tab" id="admin-tab-overview" data-admin-only type="button" role="tab" aria-controls="admin-panel-overview" aria-selected="true" tabindex="0" data-admin-tab="overview">Overview &amp; Analytics</button>
             <button class="admin-tab" id="admin-tab-clients" data-admin-only type="button" role="tab" aria-controls="admin-panel-clients" aria-selected="false" tabindex="-1" data-admin-tab="clients">System Users</button>
+            <button class="admin-tab" id="admin-tab-sponsorship" data-admin-only type="button" role="tab" aria-controls="admin-panel-sponsorship" aria-selected="false" tabindex="-1" data-admin-tab="sponsorship">Sponsorships</button>
             <button class="admin-tab" id="admin-tab-review" data-admin-only type="button" role="tab" aria-controls="admin-panel-review" aria-selected="false" tabindex="-1" data-admin-tab="review">Entry Reviews &amp; Proofs</button>
             <button class="admin-tab" id="admin-tab-centers" data-admin-only type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO Monitor</button>
             <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support Inbox</button>
@@ -154,6 +155,42 @@
                   <button class="button secondary-copy" id="admin-members-next" type="button" disabled>Next</button>
                 </div>
               </div>
+            </section>
+          </section>
+
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-sponsorship" role="tabpanel" aria-labelledby="admin-tab-sponsorship" tabindex="0" hidden>
+            <section class="surface-card admin-sponsorship-card" aria-labelledby="admin-sponsorship-title">
+              <div class="profile-section-title">
+                <h2 id="admin-sponsorship-title">Sponsorships &amp; referrals</h2>
+                <p>Read-only view of who sponsored whom, the status of each referred member's $15 entry and the 10% commissions. Nothing here changes queues or boards.</p>
+              </div>
+              <div class="admin-sponsor-views" role="group" aria-label="Sponsorship views">
+                <button class="button secondary-copy" type="button" data-sponsor-view="total" aria-pressed="true">Total</button>
+                <button class="button secondary-copy" type="button" data-sponsor-view="person" aria-pressed="false">Per person</button>
+              </div>
+              <div class="admin-member-filters">
+                <label for="admin-sponsor-search">Search members
+                  <input id="admin-sponsor-search" type="search" autocomplete="off" placeholder="@username, name or ID">
+                </label>
+                <label for="admin-sponsor-filter">Filter
+                  <select id="admin-sponsor-filter">
+                    <option value="all">All members</option>
+                    <option value="with_referrals">With referrals</option>
+                    <option value="with_15_commissions">With $15 commissions</option>
+                  </select>
+                </label>
+              </div>
+              <p class="auth-status" id="admin-sponsor-status" role="status" aria-live="polite"></p>
+              <div id="admin-sponsor-total-view">
+                <div class="admin-sponsor-kpis">
+                  <article class="surface-card"><strong id="admin-sponsor-kpi-sponsors">0</strong><span>Active sponsors</span></article>
+                  <article class="surface-card"><strong id="admin-sponsor-kpi-referrals">0</strong><span>Referred sign-ups</span></article>
+                  <article class="surface-card"><strong id="admin-sponsor-kpi-paid">0</strong><span>Confirmed on the $15 board</span></article>
+                  <article class="surface-card"><strong id="admin-sponsor-kpi-commissions" data-i18n-ignore>$0.00</strong><span>Total 10% commissions</span></article>
+                </div>
+                <div class="admin-sponsor-list" id="admin-sponsor-list"></div>
+              </div>
+              <div id="admin-sponsor-person-view" hidden></div>
             </section>
           </section>
 
@@ -429,7 +466,7 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=43"></script>
-    <script src="admin.js?v=7"></script>
+    <script src="translations.js?v=44"></script>
+    <script src="admin.js?v=8"></script>
   </body>
 </html>

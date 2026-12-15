@@ -474,7 +474,7 @@ function showToast(message) {
 }
 
 // "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
-const adminSectionNames = ["overview", "clients", "review", "centers", "support", "settings"];
+const adminSectionNames = ["overview", "clients", "sponsorship", "review", "centers", "support", "settings"];
 function authErrorMessage(error) {
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
     return "That username or e-mail is already in use.";
@@ -1742,6 +1742,7 @@ function activateAdminTab(tabName, moveFocus = false) {
   });
   currentAdminSection = tabName;
   window.history.replaceState(null, "", `#${tabName}`);
+  if (tabName === "sponsorship") loadAdminSponsorship();
   if (moveFocus) selectedTab.focus();
 }
 
@@ -1787,6 +1788,202 @@ document.querySelector("#admin-members-next").addEventListener("click", () => {
   if (adminMembersOffset + adminMembersPageSize >= adminMembersTotal) return;
   adminMembersOffset += adminMembersPageSize;
   loadAdminPlatformMembers();
+});
+
+// ---------------------------------------------------------------------------
+// Sponsorships: read-only overview (admin_get_sponsorship_overview). All text goes through textContent.
+// ---------------------------------------------------------------------------
+let adminSponsorView = "total";
+let adminSponsorSelected = null;
+let adminSponsorSequence = 0;
+let adminSponsorTimer = null;
+const sponsorMoney = value => `$${Number(value ?? 0).toFixed(2)}`;
+const sponsorDate = value => (value
+  ? new Date(value).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
+  : "—");
+
+function sponsorEl(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function sponsorInspectButton(userId) {
+  const button = sponsorEl("button", "button secondary-copy admin-sponsor-inspect", t("View details"));
+  button.type = "button";
+  button.dataset.inspectId = userId;
+  return button;
+}
+
+function renderSponsorTotals(data) {
+  const totals = data?.totals ?? {};
+  document.querySelector("#admin-sponsor-kpi-sponsors").textContent = String(totals.total_sponsors ?? 0);
+  document.querySelector("#admin-sponsor-kpi-referrals").textContent = String(totals.total_referrals ?? 0);
+  document.querySelector("#admin-sponsor-kpi-paid").textContent = String(totals.confirmed_15_referrals ?? 0);
+  document.querySelector("#admin-sponsor-kpi-commissions").textContent = sponsorMoney(totals.total_commissions_amount);
+}
+
+function renderSponsorList(data) {
+  const list = document.querySelector("#admin-sponsor-list");
+  list.replaceChildren();
+  const sponsors = data?.sponsors ?? [];
+  if (!sponsors.length) {
+    list.append(sponsorEl("p", "empty-copy", t("No members match these filters.")));
+    return;
+  }
+  const head = sponsorEl("div", "admin-sponsor-row admin-sponsor-head");
+  ["Member", "Sponsored by", "Referred members", "Confirmed $15", "Commission", ""].forEach(label =>
+    head.append(sponsorEl("span", "", label ? t(label) : "")));
+  list.append(head);
+  sponsors.forEach(item => {
+    const row = sponsorEl("div", "admin-sponsor-row");
+    const member = sponsorEl("span", "admin-sponsor-member");
+    const name = sponsorEl("strong", "", `@${item.username}`);
+    name.dataset.i18nIgnore = "";
+    const id = sponsorEl("small", "", item.user_id);
+    id.dataset.i18nIgnore = "";
+    member.append(name, id);
+    const sponsor = sponsorEl("span", "", item.sponsor_username ? `@${item.sponsor_username}` : t("Direct / none"));
+    sponsor.dataset.i18nIgnore = item.sponsor_username ? "" : undefined;
+    if (!item.sponsor_username) delete sponsor.dataset.i18nIgnore;
+    const counts = sponsorEl("span", "", String(item.referrals_count));
+    const paid = sponsorEl("span", "", String(item.confirmed_15_count));
+    const commission = sponsorEl("span", "admin-sponsor-money", sponsorMoney(item.commission_total));
+    [counts, paid, commission].forEach(cell => { cell.dataset.i18nIgnore = ""; });
+    row.append(member, sponsor, counts, paid, commission, sponsorInspectButton(item.user_id));
+    list.append(row);
+  });
+}
+
+function renderSponsorPerson(data) {
+  const view = document.querySelector("#admin-sponsor-person-view");
+  view.replaceChildren();
+  const person = data?.selected_member;
+  if (!person) {
+    view.append(sponsorEl("p", "empty-copy", t("Choose a member in the Total list, or search for one.")));
+    return;
+  }
+  const header = sponsorEl("div", "admin-sponsor-person-head");
+  const title = sponsorEl("h3", "", `@${person.username}`);
+  title.dataset.i18nIgnore = "";
+  const meta = sponsorEl("p", "", `${person.full_name || ""} · ${person.country || ""} · ${t("Joined")}: ${sponsorDate(person.joined_at)}`);
+  meta.dataset.i18nIgnore = "";
+  const code = sponsorEl("small", "", person.user_id);
+  code.dataset.i18nIgnore = "";
+  header.append(title, meta, code);
+
+  const sponsorBox = sponsorEl("section", "surface-card admin-sponsor-block");
+  sponsorBox.append(sponsorEl("h4", "", t("Sponsor (who sponsored this person)")));
+  if (person.sponsored_by) {
+    const line = sponsorEl("div", "admin-sponsor-line");
+    const who = sponsorEl("strong", "", `@${person.sponsored_by.username}`);
+    who.dataset.i18nIgnore = "";
+    const when = sponsorEl("small", "", `${t("Joined")}: ${sponsorDate(person.sponsored_by.joined_at)}`);
+    line.append(who, when, sponsorInspectButton(person.sponsored_by.user_id));
+    sponsorBox.append(line);
+  } else {
+    sponsorBox.append(sponsorEl("p", "empty-copy", t("Direct / none")));
+  }
+
+  const totals = person.totals ?? {};
+  const totalsBox = sponsorEl("div", "admin-sponsor-kpis");
+  [
+    [String(totals.total_referred ?? 0), "Referred members"],
+    [String(totals.confirmed_15_referrals ?? 0), "Confirmed on the $15 board"],
+    [sponsorMoney(totals.commission_total), "Commission earned"]
+  ].forEach(([value, label]) => {
+    const card = sponsorEl("article", "surface-card");
+    const strong = sponsorEl("strong", "", value);
+    strong.dataset.i18nIgnore = "";
+    card.append(strong, sponsorEl("span", "", t(label)));
+    totalsBox.append(card);
+  });
+
+  const referralsBox = sponsorEl("section", "surface-card admin-sponsor-block");
+  referralsBox.append(sponsorEl("h4", "", t("Referred members (who this person sponsored)")));
+  const referrals = person.referrals ?? [];
+  if (!referrals.length) referralsBox.append(sponsorEl("p", "empty-copy", t("This member has not referred anyone.")));
+  const statusLabels = {
+    confirmed: "$15 entry confirmed", pending: "$15 entry pending", rejected: "$15 entry rejected", none: "No $15 entry"
+  };
+  referrals.forEach(item => {
+    const row = sponsorEl("div", "admin-sponsor-referral");
+    const identity = sponsorEl("div", "admin-sponsor-member");
+    const name = sponsorEl("strong", "", `@${item.username}`);
+    name.dataset.i18nIgnore = "";
+    const small = sponsorEl("small", "", `${item.user_id} · ${t("Joined")}: ${sponsorDate(item.joined_at)}`);
+    small.dataset.i18nIgnore = "";
+    identity.append(name, small);
+    const status = ["confirmed", "pending", "rejected"].includes(item.entry_15_status) ? item.entry_15_status : "none";
+    const badge = sponsorEl("span", `referral-badge ${status === "confirmed" ? "ok" : "wait"}`, t(statusLabels[status]));
+    const plan = sponsorEl("small", "", item.highest_plan_name
+      ? `${t("Highest plan")}: ${item.highest_plan_name}` : t("No confirmed plan yet."));
+    const commission = sponsorEl("span", "admin-sponsor-money",
+      Number(item.commission_amount) > 0
+        ? `+${sponsorMoney(item.commission_amount)} · ${sponsorDate(item.commission_at)}`
+        : sponsorMoney(0));
+    commission.dataset.i18nIgnore = "";
+    row.append(identity, badge, plan, commission, sponsorInspectButton(item.user_id));
+    referralsBox.append(row);
+  });
+  view.append(header, sponsorBox, totalsBox, referralsBox);
+}
+
+async function loadAdminSponsorship() {
+  if (!isTrustGiftAdmin() || !supabaseClient) return;
+  const sequence = ++adminSponsorSequence;
+  const status = document.querySelector("#admin-sponsor-status");
+  const search = document.querySelector("#admin-sponsor-search").value.trim();
+  status.textContent = t("Loading…");
+  try {
+    const { data, error } = await supabaseClient.rpc("admin_get_sponsorship_overview", {
+      p_search: search || null,
+      p_filter: document.querySelector("#admin-sponsor-filter").value,
+      p_member_user_id: adminSponsorView === "person" ? adminSponsorSelected : null
+    });
+    if (error) throw error;
+    if (sequence !== adminSponsorSequence) return;
+    renderSponsorTotals(data);
+    renderSponsorList(data);
+    if (adminSponsorView === "person") {
+      adminSponsorSelected = data?.selected_member?.user_id ?? adminSponsorSelected;
+      renderSponsorPerson(data);
+    }
+    status.textContent = data?.commissions_available === false
+      ? t("Commissions are not set up yet: apply the referral commission migration.")
+      : t("{count} members match.", { count: data?.matched_count ?? 0 });
+  } catch (error) {
+    console.error("Could not load the sponsorship overview.", error);
+    if (sequence === adminSponsorSequence) {
+      status.textContent = t("Could not load sponsorships: {error}", { error: authErrorMessage(error) });
+    }
+  }
+}
+
+function setAdminSponsorView(view) {
+  adminSponsorView = view;
+  document.querySelectorAll("[data-sponsor-view]").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.sponsorView === view)));
+  document.querySelector("#admin-sponsor-total-view").hidden = view !== "total";
+  document.querySelector("#admin-sponsor-person-view").hidden = view !== "person";
+  loadAdminSponsorship();
+}
+
+document.querySelectorAll("[data-sponsor-view]").forEach(button =>
+  button.addEventListener("click", () => setAdminSponsorView(button.dataset.sponsorView)));
+document.querySelector("#admin-sponsor-search").addEventListener("input", () => {
+  clearTimeout(adminSponsorTimer);
+  // Typing picks a new person: the first match is shown unless one is chosen from the list.
+  adminSponsorSelected = null;
+  adminSponsorTimer = setTimeout(loadAdminSponsorship, 300);
+});
+document.querySelector("#admin-sponsor-filter").addEventListener("change", loadAdminSponsorship);
+document.querySelector("#admin-panel-sponsorship").addEventListener("click", event => {
+  const button = event.target.closest("[data-inspect-id]");
+  if (!button) return;
+  adminSponsorSelected = button.dataset.inspectId;
+  setAdminSponsorView("person");
 });
 
 async function runAdminUserAction(card, button, task, successMessage) {
