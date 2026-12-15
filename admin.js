@@ -474,6 +474,7 @@ function showToast(message) {
 }
 
 // "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
+const CRYPTO = window.TRUSTGIFT_CRYPTO;
 const adminSectionNames = ["overview", "clients", "sponsorship", "review", "centers", "support", "settings"];
 function authErrorMessage(error) {
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
@@ -869,7 +870,10 @@ function createAdminEntryRequestCard(request, proofUrl, proofError) {
   [
     [t("Email"), request.email || t("Unavailable")],
     [t("Board"), levels.find(level => level.key === request.plan_key)?.name ?? request.plan_key],
-    [t("USDT receiving address"), request.usdt_address || t("Unavailable")],
+    [t("Payment"), `${request.payment_token || "USDT"} · ${CRYPTO.networkLabel(request.payment_network || "BEP20")}`],
+    [t("Expected amount"), request.expected_amount == null ? t("Unavailable") : `${request.expected_amount} ${request.payment_token || "USDT"}`],
+    [t("Platform wallet shown to the member"), request.payment_wallet_address || t("Unavailable")],
+    [t("{token} receiving address", { token: request.payment_token || "USDT" }), request.usdt_address || t("Unavailable")],
     [
       t("Requested"),
       new Date(request.requested_at).toLocaleString(window.TRUSTGIFT_I18N?.getLocale() ?? navigator.language)
@@ -1086,7 +1090,7 @@ function createAdminMemberCard(member) {
     const wallet = document.createElement("div");
     wallet.className = "admin-member-wallet";
     const walletLabel = document.createElement("span");
-    walletLabel.textContent = t("USDT wallet (BEP-20)");
+    walletLabel.textContent = t("Receiving wallet");
     const walletRow = document.createElement("div");
     walletRow.className = "admin-member-wallet-row";
     const address = document.createElement("code");
@@ -3300,8 +3304,124 @@ async function loadAdminAuditLog() {
   });
 }
 
+function createAdminWalletRow(wallet) {
+  const option = CRYPTO.parseKey(`${wallet.token_symbol}:${wallet.network_code}`);
+  const network = CRYPTO.networkLabel(wallet.network_code);
+  const isTron = CRYPTO.family(wallet.network_code) === "tron";
+  const row = document.createElement("form");
+  row.className = "admin-wallet-row";
+  row.dataset.token = wallet.token_symbol;
+  row.dataset.network = wallet.network_code;
+  row.dataset.current = wallet.wallet_address ?? "";
+  row.noValidate = false;
+
+  const heading = document.createElement("div");
+  heading.className = "admin-wallet-row-heading";
+  const title = document.createElement("strong");
+  title.dataset.i18nIgnore = "";
+  title.textContent = option ? CRYPTO.optionLabel(option) : `${wallet.token_symbol} · ${network}`;
+  const state = document.createElement("span");
+  const isOn = Boolean(wallet.is_active && wallet.wallet_address);
+  state.className = `admin-wallet-state${isOn ? "" : " is-off"}`;
+  state.textContent = t(isOn ? "Active" : "Not set");
+  heading.append(title, state);
+
+  const label = document.createElement("label");
+  label.className = "visually-hidden";
+  const inputId = `admin-wallet-${wallet.token_symbol}-${wallet.network_code}`.toLowerCase();
+  label.htmlFor = inputId;
+  label.textContent = t("{token} receiving address ({network})", { token: wallet.token_symbol, network });
+
+  const controls = document.createElement("div");
+  controls.className = "admin-wallet-controls";
+  const input = document.createElement("input");
+  input.id = inputId;
+  input.name = "address";
+  input.type = "text";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("autocapitalize", "off");
+  input.value = wallet.wallet_address ?? "";
+  input.placeholder = isTron ? "T..." : "0x...";
+  input.maxLength = CRYPTO.addressLength(wallet.network_code);
+  const save = document.createElement("button");
+  save.className = "button";
+  save.type = "submit";
+  save.textContent = t("Save");
+  controls.append(input, save);
+
+  const note = document.createElement("p");
+  note.className = "admin-wallet-note";
+  note.textContent = t(isTron
+    ? "TRON address: starts with T, 34 characters."
+    : "EVM address: starts with 0x, 42 characters. Check that it supports this network.");
+  if (wallet.updated_at) {
+    note.textContent += ` · ${t("Updated")} ${formatTimestamp(new Date(wallet.updated_at).getTime())}`;
+  }
+  row.append(heading, label, controls, note);
+  return row;
+}
+
+async function loadAdminWallets() {
+  const list = document.querySelector("#admin-wallet-list");
+  if (!list) return;
+  const { data, error } = await supabaseClient.rpc("admin_list_crypto_wallets");
+  list.replaceChildren();
+  if (error) {
+    const failed = document.createElement("p");
+    failed.textContent = t("Could not load the payment wallets: {error}", { error: authErrorMessage(error) });
+    list.append(failed);
+    return;
+  }
+  (data ?? []).forEach(wallet => list.append(createAdminWalletRow(wallet)));
+}
+
+document.querySelector("#admin-wallet-list")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const row = event.target.closest(".admin-wallet-row");
+  if (!row) return;
+  const status = document.querySelector("#admin-wallet-status");
+  const token = row.dataset.token;
+  const network = row.dataset.network;
+  const address = row.elements.address.value.trim();
+  const networkLabel = CRYPTO.networkLabel(network);
+  if (address && !CRYPTO.isValidAddress(network, address)) {
+    status.textContent = t("That address is not valid for {token} on {network}.", { token, network: networkLabel });
+    row.elements.address.focus();
+    return;
+  }
+  if (address === row.dataset.current) {
+    status.textContent = t("No change to save.");
+    return;
+  }
+  const question = address
+    ? t("Set the {token} address on {network} to {address}? Members will be shown it immediately.", { token, network: networkLabel, address })
+    : t("Switch off {token} on {network}? Members will no longer be able to choose it.", { token, network: networkLabel });
+  if (!window.confirm(question)) return;
+  const submit = row.querySelector("button[type=submit]");
+  submit.disabled = true;
+  status.textContent = t("Saving…");
+  try {
+    const { error } = await supabaseClient.rpc("admin_set_crypto_wallet", {
+      p_token: token,
+      p_network: network,
+      p_address: address,
+      p_is_active: true
+    });
+    if (error) throw error;
+    status.textContent = t("Saved: {token} on {network}.", { token, network: networkLabel });
+    await loadAdminWallets();
+    loadAdminAuditLog().catch(auditError => console.error("Could not refresh the admin action log.", auditError));
+  } catch (error) {
+    console.error("Could not save the payment wallet.", error);
+    status.textContent = t("Could not save the wallet: {error}", { error: authErrorMessage(error) });
+    submit.disabled = false;
+  }
+});
+
 async function loadAdminConsoleData() {
   if (isTrustGiftAdmin()) {
+    loadAdminWallets().catch(error => console.error("Could not load the payment wallets.", error));
     await loadBoardsState();
     renderAdminCenterSummary();
     await loadSupportAccess();

@@ -160,6 +160,15 @@ h1, h2, p { margin-top: 0; }
 .plan-usdt-address input { width: 100%; height: 42px; padding: 0 11px; border: 1px solid #2a2b2f; border-radius: 10px; outline: none; color: #eef0f3; background: #08090b; font-size: 13px; font-weight: 400; }
 .plan-usdt-address input:focus { border-color: #6f9300; box-shadow: 0 0 0 3px #a9df0018; }
 .plan-usdt-address-hint { margin: 0 !important; }
+.plan-payment-option { grid-column: 1 / -1; display: grid; gap: 6px; color: #e7e8eb; font-size: 12px; font-weight: 600; }
+.plan-payment-option select, .profile-payment-network-label select { width: 100%; height: 42px; padding: 0 10px; border: 1px solid #2a2b2f; border-radius: 10px; outline: none; color: #eef0f3; background: #08090b; font-size: 13px; }
+.plan-payment-option select:focus, .profile-payment-network-label select:focus { border-color: #6f9300; box-shadow: 0 0 0 3px #a9df0018; }
+.plan-payment-address > [data-plan-payment-title] { grid-column: 1 / -1; }
+.plan-payment-address > [data-plan-payment-amount] { grid-column: 1 / -1; padding: 0; border: 0; border-radius: 0; color: #e7e8eb; background: none; font-size: 12px; font-weight: 700; }
+.plan-payment-address code.is-unavailable { color: #ff9d9d; user-select: none; }
+.plan-payment-address .copy-plan-address:disabled { opacity: .45; cursor: not-allowed; }
+.profile-payment-network-label { display: block; margin-top: 12px; color: #e1e4e9; font-size: 12px; font-weight: 700; }
+.profile-payment-network-label select { margin-top: 6px; }
 .plan-proof-select { position: relative; width: 100%; }
 .plan-proof-select:focus-within { outline: 2px solid var(--lime); outline-offset: 3px; }
 .plan-proof-select input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

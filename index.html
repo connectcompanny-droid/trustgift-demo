@@ -18,7 +18,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <link rel="stylesheet" href="styles.css?v=38">
+    <link rel="stylesheet" href="styles.css?v=39">
   </head>
   <body>
     <header class="site-header">
@@ -363,13 +363,16 @@
           </form>
 
           <section class="surface-card profile-section">
-            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>USDT on the BNB Smart Chain (BEP-20) network is the only receiving method.</p></div>
+            <div class="profile-section-title"><h2>▣&nbsp; How you receive gifts</h2><p>Receive gifts in USDT or USDC on a supported network.</p></div>
             <div class="profile-method-list" id="profile-method-list"><p class="profile-empty">No payment methods added.</p></div>
             <div class="payment-box profile-payment-box">
               <div class="payment-tabs profile-payment-tabs" role="tablist" aria-label="Add crypto method">
                 <button type="button" class="payment-tab profile-payment-tab active" data-profile-method="Crypto">₿&nbsp; Crypto</button>
               </div>
-              <div class="payment-options" id="profile-payment-options"><p>1. Choose the crypto</p><button class="choice selected" type="button" aria-pressed="true">Tether (USDT)</button></div>
+              <div class="payment-options" id="profile-payment-options"><p>1. Choose the crypto</p><button class="choice selected" type="button" aria-pressed="true">Tether (USDT)</button><button class="choice" type="button" aria-pressed="false">USD Coin (USDC)</button></div>
+              <label class="profile-payment-network-label">2. Network
+                <select id="profile-payment-network" autocomplete="off"></select>
+              </label>
               <div class="profile-payment-actions"><button class="button add-method" id="add-profile-method" type="button">＋&nbsp; Add</button></div>
             </div>
             <p class="field-hint">Crypto preferences remain pending until a provider is configured. Do not enter wallet addresses or payment credentials here.</p>
@@ -421,7 +424,7 @@
           <p class="field-hint">Contact details remain private to you and authorized Support agents.</p>
           <hr>
           <h2 class="subheading">How you receive gifts</h2>
-          <p class="section-copy">USDT on the BNB Smart Chain (BEP-20) network is the only receiving method.</p>
+          <p class="section-copy">Receive gifts in USDT or USDC on a supported network.</p>
           <div class="payment-box" id="payments">
             <div class="payment-tabs" role="tablist" aria-label="Crypto method">
               <button type="button" class="payment-tab active" data-method="Crypto">₿&nbsp; Crypto</button>
@@ -429,10 +432,11 @@
             <div class="payment-options" id="payment-options">
               <p>1. Receiving currency</p>
               <button class="choice selected" type="button" aria-pressed="true">Tether (USDT)</button>
+              <button class="choice" type="button" aria-pressed="false">USD Coin (USDC)</button>
             </div>
             <div class="crypto-fields" id="crypto-fields">
               <label>2. Network
-                <select id="payment-network" autocomplete="off" disabled>
+                <select id="payment-network" autocomplete="off">
                   <option value="bnb" selected>BNB Smart Chain (BEP-20)</option>
                 </select>
               </label>
@@ -542,8 +546,9 @@
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=44"></script>
+    <script src="translations.js?v=45"></script>
     <script src="countries.js?v=2"></script>
-    <script src="app.js?v=52"></script>
+    <script src="crypto-networks.js?v=1"></script>
+    <script src="app.js?v=53"></script>
   </body>
 </html>

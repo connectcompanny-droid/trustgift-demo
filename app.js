@@ -7,7 +7,11 @@ const levels = [
   { key: "platinum", name: "Platinum", amount: 960, received: 9600 },
   { key: "palladium", name: "Palladium", amount: 3840, received: 38400 }
 ];
+// Original USDT BEP20 address: only used as a fallback while the multi-network wallets cannot be read.
 const planPaymentAddress = "0xeb19059D61092F21F87f3034a32dbE3E5f1Af961";
+const CRYPTO = window.TRUSTGIFT_CRYPTO;
+// "TOKEN:NETWORK" -> platform receiving address, as configured by an administrator.
+let cryptoWallets = new Map([[CRYPTO.DEFAULT_KEY, planPaymentAddress]]);
 const parallelCenterCount = 3;
 const boardPositionCount = 10;
 
@@ -114,7 +118,7 @@ function getPlanProofDraft(index) {
   if (!planProofDrafts[index]) {
     planProofDrafts[index] = {
       blob: null, name: "", mime: "", size: 0, objectUrl: "", dataUrl: "",
-      address: "", status: "", statusKind: "", hint: "", busy: false
+      address: "", option: CRYPTO.DEFAULT_KEY, status: "", statusKind: "", hint: "", busy: false
     };
   }
   return planProofDrafts[index];
@@ -1061,10 +1065,16 @@ document.addEventListener("visibilitychange", () => {
 function renderPlanAttachment(index) {
   return `<div class="plan-proof-card">
     <div class="plan-payment-address" role="group" aria-label="${t("Payment address")}">
-      <strong>USDT · BNB Smart Chain (BEP-20)</strong>
-      <span>${t("Preferred")}</span>
-      <code data-i18n-ignore>${planPaymentAddress}</code>
-      <p>${t("Only send USDT on BNB Smart Chain (BEP-20). A transfer on another network may be lost.")}</p>
+      <label class="plan-payment-option" for="plan-payment-option-${index}">
+        <span>${t("Token and network")}</span>
+        <select id="plan-payment-option-${index}" data-plan-payment-option autocomplete="off">
+          ${CRYPTO.OPTIONS.map(option => `<option value="${option.key}">${CRYPTO.optionLabel(option)}</option>`).join("")}
+        </select>
+      </label>
+      <strong data-plan-payment-title data-i18n-ignore></strong>
+      <span data-plan-payment-amount></span>
+      <code data-i18n-ignore data-plan-payment-wallet></code>
+      <p data-plan-payment-warning></p>
       <button class="button copy-plan-address" type="button" data-copy-plan-address>▢&nbsp; ${t("Copy address")}</button>
     </div>
     <div>
@@ -1072,10 +1082,10 @@ function renderPlanAttachment(index) {
       <p>${t("Choose a photo or PDF. Large photos are reduced automatically; PDF files must be 8 MB or smaller. It will be uploaded privately and sent with your entry request for review.")}</p>
     </div>
     <label class="plan-usdt-address" for="plan-usdt-address-${index}">
-      <span>${t("Your USDT receiving address (BEP-20)")}</span>
-      <input id="plan-usdt-address-${index}" data-plan-usdt-address type="text" minlength="42" maxlength="42" pattern="0x[A-Fa-f0-9]{40}" autocomplete="off" spellcheck="false" required aria-describedby="plan-usdt-address-hint-${index}">
+      <span data-plan-address-label></span>
+      <input id="plan-usdt-address-${index}" data-plan-usdt-address type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="plan-usdt-address-hint-${index}">
     </label>
-    <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint">${t("Enter the wallet address where you receive USDT on BNB Smart Chain (BEP-20). It must start with 0x and contain 40 hexadecimal characters.")}</small>
+    <small id="plan-usdt-address-hint-${index}" class="plan-usdt-address-hint" data-plan-address-hint></small>
     <div class="plan-proof-actions">
       <label class="button plan-proof-select" data-plan-proof-selector for="plan-proof-camera-${index}">📷&nbsp; ${t("Take photo")}
         <input id="plan-proof-camera-${index}" data-plan-proof-file data-proof-source="camera" type="file" accept="image/*" capture="environment">
@@ -1095,8 +1105,65 @@ function renderPlanAttachment(index) {
   </div>`;
 }
 
-function isValidBep20Address(value) {
-  return /^0x[a-fA-F0-9]{40}$/.test(value);
+function planPaymentOption(index) {
+  return CRYPTO.parseKey(getPlanProofDraft(index).option) ?? CRYPTO.parseKey(CRYPTO.DEFAULT_KEY);
+}
+
+// The platform wallet for exactly the selected token + network (empty when it is not configured).
+function planPaymentWallet(index) {
+  return cryptoWallets.get(planPaymentOption(index).key) ?? "";
+}
+
+function isValidReceivingAddress(index, value) {
+  return CRYPTO.isValidAddress(planPaymentOption(index).network, value);
+}
+
+// Shows ONLY the wallet of the selected token + network, with its network warning and the matching
+// receiving-address field (EVM 0x... or TRON T...).
+function syncPlanPaymentOption(proofCard, index) {
+  const option = planPaymentOption(index);
+  const network = CRYPTO.networkLabel(option.network);
+  const wallet = planPaymentWallet(index);
+  const select = proofCard.querySelector("[data-plan-payment-option]");
+  if (select.value !== option.key) select.value = option.key;
+  proofCard.querySelector("[data-plan-payment-title]").textContent = `${option.token} · ${network}`;
+  proofCard.querySelector("[data-plan-payment-amount]").textContent = t("Send exactly {amount} {token} on {network}.", {
+    amount: levels[index].amount, token: option.token, network
+  });
+  const walletElement = proofCard.querySelector("[data-plan-payment-wallet]");
+  walletElement.textContent = wallet || t("This option is not available yet. Choose another network.");
+  walletElement.classList.toggle("is-unavailable", !wallet);
+  proofCard.querySelector("[data-plan-payment-warning]").textContent = t(
+    "Send only {currency} over {network}. A transfer on another network may be lost.",
+    { currency: option.token, network }
+  );
+  proofCard.querySelector("[data-copy-plan-address]").disabled = !wallet;
+
+  const isTron = CRYPTO.family(option.network) === "tron";
+  const input = proofCard.querySelector("[data-plan-usdt-address]");
+  input.minLength = input.maxLength = CRYPTO.addressLength(option.network);
+  input.pattern = isTron ? "T[1-9A-HJ-NP-Za-km-z]{33}" : "0x[A-Fa-f0-9]{40}";
+  input.placeholder = isTron ? "T..." : "0x...";
+  proofCard.querySelector("[data-plan-address-label]").textContent = t("Your {token} receiving address ({network})", {
+    token: option.token, network
+  });
+  proofCard.querySelector("[data-plan-address-hint]").textContent = isTron
+    ? t("Enter the wallet address where you receive {token} on {network}. It must start with T and contain 34 characters.", { token: option.token, network })
+    : t("Enter the wallet address where you receive {token} on {network}. It must start with 0x and contain 40 hexadecimal characters.", { token: option.token, network });
+}
+
+async function loadCryptoWallets() {
+  if (!supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient.rpc("get_crypto_payment_wallets");
+    if (error) throw error;
+    cryptoWallets = new Map((data ?? []).map(wallet => [`${wallet.token_symbol}:${wallet.network_code}`, wallet.wallet_address]));
+  } catch (error) {
+    // Migration 20261215200000 not applied yet: only the original USDT BEP20 address stays available.
+    console.error("Could not load the payment wallets.", error);
+    cryptoWallets = new Map([[CRYPTO.DEFAULT_KEY, planPaymentAddress]]);
+  }
+  document.querySelectorAll(".plan-proof-card").forEach(card => updatePlanProofButton(card));
 }
 
 function getPlanProofCard(index) {
@@ -1110,6 +1177,7 @@ function planProofIndex(proofCard) {
 function syncPlanProofCard(proofCard, index) {
   if (!proofCard) return;
   const draft = getPlanProofDraft(index);
+  syncPlanPaymentOption(proofCard, index);
   const previewLink = proofCard.querySelector("[data-plan-proof-preview]");
   const previewImage = proofCard.querySelector("[data-plan-proof-image]");
   const status = proofCard.querySelector("[data-plan-proof-status]");
@@ -1142,7 +1210,8 @@ function syncPlanProofCard(proofCard, index) {
   status.textContent = draft.status;
   status.classList.toggle("is-error", draft.statusKind === "error");
   status.classList.toggle("is-success", draft.statusKind === "success");
-  sendButton.disabled = draft.busy || !draft.blob || !isValidBep20Address(addressInput.value.trim());
+  sendButton.disabled = draft.busy || !draft.blob || !planPaymentWallet(index)
+    || !isValidReceivingAddress(index, addressInput.value.trim());
 }
 
 function setPlanProofStatus(index, text, kind = "") {
@@ -1158,8 +1227,8 @@ function updatePlanProofButton(proofCard) {
 
 function hydratePlanProofCard(index) {
   const proofCard = getPlanProofCard(index);
-  const draft = planProofDrafts[index];
-  if (!proofCard || !draft) return;
+  if (!proofCard) return;
+  const draft = getPlanProofDraft(index);
   proofCard.querySelector("[data-plan-usdt-address]").value = draft.address;
   syncPlanProofCard(proofCard, index);
 }
@@ -1606,8 +1675,11 @@ grid.addEventListener("click", async event => {
   }
   const copyPlanAddressButton = event.target.closest("[data-copy-plan-address]");
   if (copyPlanAddressButton) {
+    const copyCard = copyPlanAddressButton.closest(".plan-proof-card");
+    const copyWallet = copyCard ? planPaymentWallet(planProofIndex(copyCard)) : "";
+    if (!copyWallet) return;
     try {
-      await navigator.clipboard.writeText(planPaymentAddress);
+      await navigator.clipboard.writeText(copyWallet);
       showToast(t("Address copied to clipboard."));
     } catch (error) {
       console.error("Could not copy the plan payment address.", error);
@@ -1670,6 +1742,23 @@ grid.addEventListener("cancel", event => {
 }, true);
 grid.addEventListener("input", event => {
   if (event.target.closest("[data-plan-proof-file]")) handlePlanProofSelection(event);
+});
+
+grid.addEventListener("change", event => {
+  const select = event.target.closest?.("[data-plan-payment-option]");
+  if (!select) return;
+  const proofCard = select.closest(".plan-proof-card");
+  const index = planProofIndex(proofCard);
+  const draft = getPlanProofDraft(index);
+  const next = CRYPTO.parseKey(select.value);
+  if (!next) return;
+  // An address typed for another network family (0x... vs T...) is never carried over.
+  if (CRYPTO.family(next.network) !== CRYPTO.family(planPaymentOption(index).network)) {
+    draft.address = "";
+    proofCard.querySelector("[data-plan-usdt-address]").value = "";
+  }
+  draft.option = next.key;
+  setPlanProofStatus(index, "");
 });
 
 grid.addEventListener("input", event => {
@@ -1957,6 +2046,7 @@ async function loadProfile(user) {
   referralProgressCache = referralProgress ?? [];
   renderReferralNetwork();
   loadReferralCommissions();
+  loadCryptoWallets();
   document.querySelector("#profile-info-form").elements.firstName.value = profile.first_name;
   document.querySelector("#profile-info-form").elements.lastName.value = profile.last_name;
   document.querySelector("#profile-info-form").elements.username.value = profile.username;
@@ -2229,17 +2319,33 @@ const cryptoAddress = document.querySelector("#crypto-address");
 const networkWarning = document.querySelector("#network-warning");
 let selectedPaymentCurrency = "USDT";
 
+// Fills a network <select> with the networks that exist for the token (USDT: 4, USDC: 3).
+// The current network is kept when the new token supports it, otherwise the first one is used.
+function fillNetworkSelect(select, token) {
+  const previous = select.value;
+  const networks = CRYPTO.optionsForToken(token).map(option => option.network);
+  select.replaceChildren(...networks.map(network => {
+    const option = document.createElement("option");
+    option.value = network;
+    option.textContent = CRYPTO.networkLabel(network);
+    return option;
+  }));
+  select.value = networks.includes(previous) ? previous : networks[0];
+}
+
 function updateNetworkWarning() {
-  const network = paymentNetwork.options[paymentNetwork.selectedIndex].textContent;
-  networkWarning.textContent = t("Send only {currency} over {network}. A transfer on another network may be lost.")
-    .replace("{currency}", selectedPaymentCurrency)
-    .replace("{network}", network);
-  cryptoAddress.placeholder = paymentNetwork.value === "solana" ? t("Solana address") : "0x...";
+  const network = CRYPTO.networkLabel(paymentNetwork.value);
+  networkWarning.textContent = t("Send only {currency} over {network}. A transfer on another network may be lost.", {
+    currency: selectedPaymentCurrency,
+    network
+  });
+  cryptoAddress.placeholder = CRYPTO.family(paymentNetwork.value) === "tron" ? "T..." : "0x...";
 }
 
 function updatePaymentFields() {
   const selectedChoice = document.querySelector("#payment-options .choice.selected");
   selectedPaymentCurrency = selectedChoice?.textContent.includes("USDC") ? "USDC" : "USDT";
+  fillNetworkSelect(paymentNetwork, selectedPaymentCurrency);
   updateNetworkWarning();
 }
 
@@ -2252,16 +2358,22 @@ paymentTabs.forEach(button => button.addEventListener("click", () => {
 
 document.querySelectorAll("#payment-options .choice").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll("#payment-options .choice").forEach(choice => choice.classList.toggle("selected", choice === button));
+  document.querySelectorAll("#payment-options .choice").forEach(choice => choice.setAttribute("aria-pressed", String(choice === button)));
   selectedPaymentCurrency = button.textContent.includes("USDC") ? "USDC" : "USDT";
+  fillNetworkSelect(paymentNetwork, selectedPaymentCurrency);
   updateNetworkWarning();
 }));
 
-paymentNetwork.addEventListener("change", updateNetworkWarning);
+paymentNetwork.addEventListener("change", () => {
+  // A 0x... address typed for an EVM network is never kept for TRON, and the other way round.
+  if (cryptoAddress.value && !CRYPTO.isValidAddress(paymentNetwork.value, cryptoAddress.value.trim())) {
+    cryptoAddress.value = "";
+  }
+  updateNetworkWarning();
+});
 
 function isValidCryptoAddress(network, address) {
-  if (network === "tron") return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
-  if (network === "solana") return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
-  return /^0x[a-fA-F0-9]{40}$/.test(address);
+  return CRYPTO.isValidAddress(network, address);
 }
 
 document.querySelector(".secondary-copy").addEventListener("click", async event => {
@@ -2541,8 +2653,15 @@ async function submitPlanAttachment(index, button) {
   if (!draft?.blob || !levels[index] || draft.busy) return;
   const proofCard = getPlanProofCard(index);
   const usdtAddress = (proofCard?.querySelector("[data-plan-usdt-address]")?.value ?? draft.address).trim();
-  if (!isValidBep20Address(usdtAddress)) {
-    setPlanProofStatus(index, t("Enter a valid BEP-20 USDT address (0x followed by 40 hexadecimal characters)."), "error");
+  const paymentOption = planPaymentOption(index);
+  if (!planPaymentWallet(index)) {
+    setPlanProofStatus(index, t("This option is not available yet. Choose another network."), "error");
+    return;
+  }
+  if (!isValidReceivingAddress(index, usdtAddress)) {
+    setPlanProofStatus(index, t("Enter a valid {token} address on {network}.", {
+      token: paymentOption.token, network: CRYPTO.networkLabel(paymentOption.network)
+    }), "error");
     proofCard?.querySelector("[data-plan-usdt-address]")?.focus();
     return;
   }
@@ -2571,13 +2690,22 @@ async function submitPlanAttachment(index, button) {
     await uploadAttachment(uploadedPath, draft.blob, draft.mime);
 
     requestSubmissionStarted = true;
-    const { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
+    const proofArguments = {
       p_plan_key: levels[index].key,
       p_attachment_path: uploadedPath,
       p_attachment_name: draft.name,
       p_attachment_mime: draft.mime,
       p_usdt_address: usdtAddress
+    };
+    let { data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", {
+      ...proofArguments,
+      p_payment_token: paymentOption.token,
+      p_payment_network: paymentOption.network
     });
+    // Database without the multi-network migration: only the original USDT BEP20 request exists.
+    if (requestError?.code === "PGRST202" && paymentOption.key === CRYPTO.DEFAULT_KEY) {
+      ({ data: requestId, error: requestError } = await supabaseClient.rpc("submit_plan_entry_proof", proofArguments));
+    }
     if (requestError) throw requestError;
     if (typeof requestId !== "string" || !requestId) {
       throw new Error(t("Could not create an entry request."));
@@ -2957,8 +3085,12 @@ function renderProfileMethods() {
 
 renderProfileMethods();
 
+const profilePaymentNetwork = document.querySelector("#profile-payment-network");
+fillNetworkSelect(profilePaymentNetwork, "USDT");
 document.querySelectorAll("#profile-payment-options .choice").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll("#profile-payment-options .choice").forEach(choice => choice.classList.toggle("selected", choice === button));
+  document.querySelectorAll("#profile-payment-options .choice").forEach(choice => choice.setAttribute("aria-pressed", String(choice === button)));
+  fillNetworkSelect(profilePaymentNetwork, button.textContent.includes("USDC") ? "USDC" : "USDT");
 }));
 
 document.querySelector("#add-profile-method").addEventListener("click", async event => {
@@ -2969,12 +3101,14 @@ document.querySelector("#add-profile-method").addEventListener("click", async ev
   const currency = document.querySelector("#profile-payment-options .choice.selected")?.textContent.includes("USDC")
     ? "USDC"
     : "USDT";
+  const network = document.querySelector("#profile-payment-network").value;
   const button = event.currentTarget;
   button.disabled = true;
   try {
     const { error } = await supabaseClient.rpc("add_member_payment_method_preference", {
       p_method_type: "crypto",
-      p_currency: currency
+      p_currency: currency,
+      p_network: network
     });
     if (error) throw error;
     const { data: methods, error: methodsError } = await supabaseClient
@@ -3035,7 +3169,7 @@ document.querySelector("#password-form").addEventListener("submit", async event 
 document.querySelector("#join-view .add-method").addEventListener("click", () => {
   const currency = selectedPaymentCurrency;
   const methodCode = "crypto";
-  if (document.querySelector(`.added-method[data-method="${methodCode}"][data-currency="${currency}"]`)) {
+  if (document.querySelector(`.added-method[data-method="${methodCode}"][data-currency="${currency}"][data-network="${paymentNetwork.value}"]`)) {
     showToast("That payment preference is already selected.");
     return;
   }
@@ -3056,6 +3190,7 @@ document.querySelector("#join-view .add-method").addEventListener("click", () =>
   row.className = "added-method";
   row.dataset.method = methodCode;
   row.dataset.currency = currency;
+  row.dataset.network = paymentNetwork.value;
   const text = document.createElement("span");
   text.textContent = label;
   const remove = document.createElement("button");
@@ -3211,7 +3346,8 @@ joinForm.addEventListener("submit", async event => {
   const acceptedTerms = terms.map(input => input.checked);
   const paymentPreferences = [...document.querySelectorAll("#added-methods .added-method")].map(method => ({
     method_type: method.dataset.method,
-    currency: method.dataset.currency || null
+    currency: method.dataset.currency || null,
+    network: method.dataset.network || null
   }));
   signupInFlight = true;
   setAuthStatus("signup-status", "");

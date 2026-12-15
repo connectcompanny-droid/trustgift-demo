@@ -27,6 +27,17 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-account-facts div { padding: 10px 12px; border: 1px solid #2e2938; border-radius: 10px; background: #111015; }
 .admin-account-facts dt { color: #9992a4; font-size: 11px; }
 .admin-account-facts dd { margin: 4px 0 0; color: #f3e6b3; font-weight: 800; overflow-wrap: anywhere; }
+.admin-wallet-list { display: grid; gap: 10px; margin: 10px 0; }
+.admin-wallet-row { display: grid; gap: 8px; padding: 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; }
+.admin-wallet-row-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.admin-wallet-row-heading strong { font-size: 13px; }
+.admin-wallet-state { padding: 3px 9px; border: 1px solid #455b17; border-radius: 20px; color: #a9df00; background: #101609; font-size: 10px; font-weight: 800; }
+.admin-wallet-state.is-off { border-color: #5b3a3a; color: #ff9d9d; background: #1a0f0f; }
+.admin-wallet-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.admin-wallet-controls input { min-width: 0; height: 42px; padding: 0 11px; border: 1px solid #2a2b2f; border-radius: 10px; outline: none; color: #eef0f3; background: #08090b; font-size: 13px; }
+.admin-wallet-controls input:focus { border-color: #6f9300; box-shadow: 0 0 0 3px #a9df0018; }
+.admin-wallet-note { margin: 0; color: #a8a2b6; font-size: 11.5px; }
+@media (max-width: 520px) { .admin-wallet-controls { grid-template-columns: 1fr; } }
 .admin-audit-log { display: grid; gap: 6px; margin: 8px 0 14px; padding: 0; list-style: none; font-size: 12.5px; }
 .admin-audit-log li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 11px; border: 1px solid #2a2635; border-radius: 9px; background: #101018; }
 .admin-audit-log time { color: #a8a2b6; }
