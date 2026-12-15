@@ -3180,8 +3180,15 @@ document.querySelector("#join-view .add-method").addEventListener("click", () =>
     return;
   }
   if (!isValidCryptoAddress(paymentNetwork.value, address)) {
-    showToast(t("Enter a valid {network} receiving address.")
-      .replace("{network}", paymentNetwork.options[paymentNetwork.selectedIndex].textContent));
+    const networkName = paymentNetwork.options[paymentNetwork.selectedIndex].textContent;
+    const wantsTron = CRYPTO.family(paymentNetwork.value) === "tron";
+    if (wantsTron && /^0x/i.test(address)) {
+      showToast(t("This is an EVM (0x…) address. {network} needs a TRON address starting with T.", { network: networkName }));
+    } else if (!wantsTron && /^T/.test(address)) {
+      showToast(t("This is a TRON (T…) address. {network} needs an address starting with 0x.", { network: networkName }));
+    } else {
+      showToast(t("Enter a valid {network} receiving address.").replace("{network}", networkName));
+    }
     cryptoAddress.focus();
     return;
   }

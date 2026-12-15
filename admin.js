@@ -475,6 +475,7 @@ function showToast(message) {
 
 // "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
 const CRYPTO = window.TRUSTGIFT_CRYPTO;
+let adminMemberPaymentChoices = new Map();
 const adminSectionNames = ["overview", "clients", "sponsorship", "review", "centers", "support", "settings"];
 function authErrorMessage(error) {
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
@@ -1086,11 +1087,25 @@ function createAdminMemberCard(member) {
     plans.append(none);
   }
   member.positions.forEach(position => plans.append(createAdminMemberPosition(member, position)));
+  const choices = adminMemberPaymentChoices.get(member.id ?? member.user_id);
+  if (choices) {
+    const preferenceText = (choices.preferences ?? [])
+      .map(item => `${item.token} · ${CRYPTO.networkLabel(item.network)}`)
+      .join(", ");
+    if (preferenceText) {
+      const line = document.createElement("p");
+      line.className = "admin-member-no-plans";
+      line.textContent = t("Chosen receiving network: {choice}", { choice: preferenceText });
+      plans.append(line);
+    }
+  }
   if (member.usdt_address) {
     const wallet = document.createElement("div");
     wallet.className = "admin-member-wallet";
     const walletLabel = document.createElement("span");
-    walletLabel.textContent = t("Receiving wallet");
+    walletLabel.textContent = choices?.request_network
+      ? t("Receiving wallet ({choice})", { choice: `${choices.request_token} · ${CRYPTO.networkLabel(choices.request_network)}` })
+      : t("Receiving wallet");
     const walletRow = document.createElement("div");
     walletRow.className = "admin-member-wallet-row";
     const address = document.createElement("code");
@@ -1207,6 +1222,17 @@ async function loadAdminPlatformMembers() {
     if (loadSequence !== adminMembersLoadSequence) return;
 
     const result = members ?? [];
+    adminMemberPaymentChoices = new Map();
+    try {
+      const { data: choiceRows, error: choiceError } = await supabaseClient.rpc("admin_member_payment_choices", {
+        p_user_ids: result.map(member => member.id ?? member.user_id).filter(Boolean)
+      });
+      if (choiceError) throw choiceError;
+      (choiceRows ?? []).forEach(row => adminMemberPaymentChoices.set(row.user_id, row));
+    } catch (choiceError) {
+      // Migration 20261216000000 not applied yet: the cards simply omit the chosen network.
+      console.error("Could not load the members' payment choices.", choiceError);
+    }
     adminMembersTotal = Number(result[0]?.total_count ?? 0);
     renderAdminPlatformMembers(result);
     const firstItem = result.length ? adminMembersOffset + 1 : 0;
