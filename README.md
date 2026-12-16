@@ -33,7 +33,7 @@ demo points only.
    - [`supabase/migrations/20261209203400_admin_platform_member_directory.sql`](./supabase/migrations/20261209203400_admin_platform_member_directory.sql)
    - [`supabase/migrations/20261209210000_sequential_center_cascade.sql`](./supabase/migrations/20261209210000_sequential_center_cascade.sql)
    - Then every later file in `supabase/migrations/` in filename order, ending with
-     [`20261216070000_payment_reminder_email_log_detail.sql`](./supabase/migrations/20261216060000_admin_unsubmitted_signups_and_proof_alerts.sql)
+     [`20261216080000_disable_system_reset.sql`](./supabase/migrations/20261216060000_admin_unsubmitted_signups_and_proof_alerts.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -201,7 +201,7 @@ not use this demo to collect real payments or promise returns.
 
 ## Payment proof reminders (e-mail + in-app)
 
-1. Apply `20261216070000_payment_reminder_email_log_detail.sql`.
+1. Apply `20261216080000_disable_system_reset.sql`.
 2. Deploy the function and set its secrets:
    `supabase functions deploy send-payment-proof-reminders` and
    `supabase secrets set CRON_SECRET=... RESEND_API_KEY=... REMINDER_FROM_EMAIL="TrustGift <no-reply@your-domain>" SITE_URL=https://trustgift.shop`.
