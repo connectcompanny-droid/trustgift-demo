@@ -3095,7 +3095,21 @@ document.addEventListener("trustgift-language-change", () => {
 
 const supportInvitationForm = document.querySelector("#support-invitation-form");
 
+let canManageAdmins = false;
+
+function applyAdminManagementAccess(allowed) {
+  canManageAdmins = Boolean(allowed);
+  const adminOption = document.querySelector('#support-invitation-role option[value="admin"]');
+  if (adminOption) {
+    adminOption.hidden = !canManageAdmins;
+    adminOption.disabled = !canManageAdmins;
+  }
+  const roleSelect = document.querySelector("#support-invitation-role");
+  if (roleSelect && !canManageAdmins && roleSelect.value === "admin") roleSelect.value = "support";
+}
+
 function renderSupportAccess(data) {
+  applyAdminManagementAccess(data.canManageAdmins);
   const agentList = document.querySelector("#support-agent-list");
   const invitationList = document.querySelector("#support-invitation-list");
   agentList.replaceChildren();
@@ -3117,6 +3131,12 @@ function renderSupportAccess(data) {
     if (admin.userId === currentUser?.id) {
       remove.disabled = true;
       remove.title = t("You cannot remove your own access.");
+    } else if ((admin.email || "").toLowerCase() === String(data.ownerEmail || "").toLowerCase()) {
+      remove.disabled = true;
+      remove.title = t("The owner account cannot be removed.");
+    }
+    if (!canManageAdmins) {
+      remove.hidden = true;
     }
     remove.addEventListener("click", async () => {
       if (!window.confirm(t("Remove administrator access for {email}?", { email: admin.email || admin.userId }))) return;

@@ -65,6 +65,18 @@ function isAdmin(user: { app_metadata?: Record<string, unknown> }): boolean {
   return user.app_metadata?.trustgift_admin === true;
 }
 
+// Only the owner account may invite or remove administrators. Override with:
+//   supabase secrets set OWNER_ADMIN_EMAIL=owner@example.com
+const OWNER_EMAIL = (Deno.env.get("OWNER_ADMIN_EMAIL") ?? "trustgifts00@gmail.com").trim().toLowerCase();
+
+function isOwner(user: { email?: string; email_confirmed_at?: string | null; app_metadata?: Record<string, unknown> }): boolean {
+  return isAdmin(user)
+    && Boolean(user.email_confirmed_at)
+    && (user.email ?? "").trim().toLowerCase() === OWNER_EMAIL;
+}
+
+const OWNER_ONLY_MESSAGE = "Only the TrustGift owner account can invite or remove administrators.";
+
 async function writeAudit(
   client: ReturnType<typeof createClient>,
   entry: { adminId: string; action: string; targetUserId?: string | null; targetUsername?: string | null; details?: Record<string, unknown> }
@@ -126,6 +138,9 @@ Deno.serve(async request => {
       return jsonResponse({ error: "Only a TrustGift administrator can create staff invitations." }, 403, origin);
     }
     const role = payload.role === "admin" ? "admin" : "support";
+    if (role === "admin" && !isOwner(userData.user)) {
+      return jsonResponse({ error: OWNER_ONLY_MESSAGE }, 403, origin);
+    }
 
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
     if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
@@ -211,6 +226,8 @@ Deno.serve(async request => {
 
     return jsonResponse({
       invitations: invitations ?? [],
+      canManageAdmins: isOwner(userData.user),
+      ownerEmail: OWNER_EMAIL,
       admins: adminAccounts,
       agents: (agents ?? []).map(agent => ({
         userId: agent.user_id,
@@ -226,6 +243,11 @@ Deno.serve(async request => {
     const invitationId = typeof payload.invitationId === "string" ? payload.invitationId.trim() : "";
     if (!UUID_REGEX.test(invitationId)) {
       return jsonResponse({ error: "Choose a valid pending invitation." }, 400, origin);
+    }
+    if (!isOwner(userData.user)) {
+      const { data: target } = await serviceClient
+        .from("support_agent_invitations").select("role").eq("id", invitationId).maybeSingle();
+      if (target?.role === "admin") return jsonResponse({ error: OWNER_ONLY_MESSAGE }, 403, origin);
     }
     const { data: revoked, error: revokeError } = await serviceClient
       .from("support_agent_invitations")
@@ -285,8 +307,8 @@ Deno.serve(async request => {
   }
 
   if (payload.action === "remove_admin") {
-    if (!isAdmin(userData.user)) {
-      return jsonResponse({ error: "Only a TrustGift administrator can manage administrator access." }, 403, origin);
+    if (!isOwner(userData.user)) {
+      return jsonResponse({ error: OWNER_ONLY_MESSAGE }, 403, origin);
     }
     const userId = typeof payload.userId === "string" ? payload.userId.trim() : "";
     if (!UUID_REGEX.test(userId)) {
@@ -298,6 +320,9 @@ Deno.serve(async request => {
     const { data: targetData, error: targetError } = await serviceClient.auth.admin.getUserById(userId);
     if (targetError || !targetData.user || !isAdmin(targetData.user)) {
       return jsonResponse({ error: "Could not find that administrator." }, 404, origin);
+    }
+    if ((targetData.user.email ?? "").trim().toLowerCase() === OWNER_EMAIL) {
+      return jsonResponse({ error: "The owner account cannot be removed." }, 403, origin);
     }
     const appMetadata = { ...targetData.user.app_metadata };
     delete appMetadata.trustgift_admin;
