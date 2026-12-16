@@ -72,8 +72,6 @@ body.admin-ready .admin-connecting { display: none; }
   .admin-header .brand span:last-child { display: none; }
   .admin-header-actions .button { min-height: 38px; padding: 6px 10px; font-size: 11px; }
   .admin-account-actions .button { flex: 1 1 100%; min-height: 44px; }
-  .admin-header-actions { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
-  .admin-sound-controls .button { min-height: 38px; }
   .admin-reminder-row .button { width: 100%; min-height: 44px; }
 }
 
@@ -127,3 +125,20 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-reminder-flag { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; color: #f5c451; background: #21172e; font-size: 11px; font-weight: 700; }
 .admin-sidebar .admin-tab:focus-visible { outline: 2px solid #c6a9ff; outline-offset: 2px; }
 .admin-reminder-row .button { white-space: normal; }
+
+/* Android / small phones: header in two tidy rows, sidebar as a full-width sheet */
+@media (max-width: 639px) {
+  .admin-header { padding: 8px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); gap: 8px 10px; }
+  .admin-header .admin-menu-toggle { flex: 0 0 auto; width: 42px; height: 42px; }
+  .admin-header .brand { flex: 0 0 auto; }
+  .admin-header-badge { margin-left: auto; padding: 4px 9px; font-size: 10px; }
+  .admin-header-actions { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-left: 0; }
+  .admin-header-actions .language-switch { grid-column: 1 / -1; justify-content: space-between; padding: 3px; }
+  .admin-header-actions .language { flex: 1; padding: 7px 4px; font-size: 12px; }
+  .admin-sound-controls { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .admin-sound-controls .button, .admin-header-actions > .button { width: 100%; min-height: 42px; padding: 6px 8px; font-size: 12px; line-height: 1.2; text-align: center; white-space: normal; }
+  .admin-header-actions > .button { grid-column: auto; }
+  .admin-sidebar { max-height: calc(100dvh - var(--admin-header-h, 62px)); padding-bottom: max(14px, env(safe-area-inset-bottom)); box-shadow: 0 18px 40px rgba(0, 0, 0, .6); }
+  .admin-sidebar .admin-tab { min-height: 48px; font-size: 14px; }
+  .admin-shell { padding: 10px; gap: 12px; }
+}
