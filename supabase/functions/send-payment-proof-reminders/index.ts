@@ -30,12 +30,22 @@ type Recipient = {
   log_id: string;
 };
 
-function corsHeaders(origin: string | null) {
+// Extra origins (comma separated) can be added with: supabase secrets set EXTRA_ALLOWED_ORIGINS=https://a.com,https://b.com
+const extraOrigins = (Deno.env.get("EXTRA_ALLOWED_ORIGINS") ?? "").split(",").map(item => item.trim()).filter(Boolean);
+const isLocalOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+function originAllowed(origin: string | null) {
+  return origin !== null && (allowedOrigins.includes(origin) || extraOrigins.includes(origin) || isLocalOrigin(origin));
+}
+
+function corsHeaders(origin: string | null, requestedHeaders: string | null = null) {
   return {
-    ...(origin !== null && allowedOrigins.includes(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type, x-cron-secret",
+    ...(originAllowed(origin) ? { "Access-Control-Allow-Origin": origin as string } : {}),
+    // Echo what the browser asks for, so newer supabase-js headers never break the preflight.
+    "Access-Control-Allow-Headers": requestedHeaders || "authorization, apikey, x-client-info, content-type, x-cron-secret",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    Vary: "Origin"
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin, Access-Control-Request-Headers"
   };
 }
 
@@ -128,7 +138,9 @@ async function sendEmail(recipient: Recipient, siteUrl: string): Promise<EmailRe
 
 Deno.serve(async request => {
   const origin = request.headers.get("Origin");
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(origin, request.headers.get("Access-Control-Request-Headers")) });
+  }
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
 
   const url = Deno.env.get("SUPABASE_URL");

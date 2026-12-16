@@ -3464,8 +3464,9 @@ async function sendPaymentReminders(userId) {
 
   console.error("The reminder function returned an error.", error);
   const { status: httpStatus, detail } = await describeFunctionError(error);
-  const unreachable = httpStatus === undefined || httpStatus === 404 || error.name === "FunctionsFetchError" || error.name === "FunctionsRelayError";
-  if (!unreachable) {
+  const notDeployed = httpStatus === 404;
+  const unreachable = httpStatus === undefined || error.name === "FunctionsFetchError" || error.name === "FunctionsRelayError";
+  if (!notDeployed && !unreachable) {
     status.textContent = t("The e-mail function refused the request ({code}): {error}", { code: httpStatus, error: detail || error.message });
     return;
   }
@@ -3476,9 +3477,9 @@ async function sendPaymentReminders(userId) {
     status.textContent = t("Could not send: {error}", { error: authErrorMessage(fallback.error) });
     return;
   }
-  status.textContent = t("In-app reminders created: {total}. The e-mail function is not deployed or unreachable, so no e-mail was sent.", {
-    total: (fallback.data ?? []).length
-  });
+  status.textContent = notDeployed
+    ? t("In-app reminders created: {total}. The e-mail function is not deployed (404), so no e-mail was sent.", { total: (fallback.data ?? []).length })
+    : t("In-app reminders created: {total}. The e-mail function could not be reached (network or CORS error), so no e-mail was sent.", { total: (fallback.data ?? []).length });
   await loadAdminReminders();
 }
 
