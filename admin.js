@@ -3426,32 +3426,59 @@ async function loadAdminReminders() {
   });
 }
 
-// Edge Function = in-app notification + e-mail. If it is not deployed yet, fall back to the in-app
-// notification alone (admin RPC) and say so.
+// The Edge Function creates the in-app notification AND sends the e-mail. Only when the function cannot be
+// reached at all (not deployed / network) do we fall back to the admin RPC (in-app only). A function that
+// answered with an error is NOT retried, because it may already have created the notification.
+async function describeFunctionError(error) {
+  const status = error?.context?.status;
+  let detail = "";
+  try {
+    const body = await error.context.json();
+    detail = body?.error ?? "";
+  } catch { /* no JSON body */ }
+  return { status, detail };
+}
+
 async function sendPaymentReminders(userId) {
   const status = document.querySelector("#reminder-status");
   status.textContent = t("Working…");
-  try {
-    const { data, error } = await supabaseClient.functions.invoke("send-payment-proof-reminders", {
-      body: userId ? { user_id: userId } : {}
-    });
-    if (error) throw error;
-    status.textContent = t("Reminders created: {total}. E-mails sent: {sent}. E-mail not configured: {unconfigured}. E-mail failed: {failed}.", {
-      total: data.in_app, sent: data.sent, unconfigured: data.email_provider_not_configured, failed: data.failed
-    });
-  } catch (functionError) {
-    console.error("The reminder function failed; sending the in-app notification only.", functionError);
-    const { data, error } = await supabaseClient.rpc("admin_queue_payment_proof_reminders", {
-      p_user_id: userId, p_trigger_mode: "manual"
-    });
-    if (error) {
-      status.textContent = t("Could not send: {error}", { error: authErrorMessage(error) });
-      return;
+  const { data, error } = await supabaseClient.functions.invoke("send-payment-proof-reminders", {
+    body: userId ? { user_id: userId } : {}
+  });
+  if (!error) {
+    const total = data.in_app ?? 0;
+    if (total === 0) {
+      status.textContent = t("No reminder was sent: nobody is eligible right now.");
+    } else if (data.failed > 0) {
+      status.textContent = t("In-app reminders created: {total}. E-mail failed for {failed}: {error}", {
+        total, failed: data.failed, error: data.first_error || "—"
+      });
+    } else if (data.email_provider_not_configured > 0) {
+      status.textContent = t("In-app reminders created: {total}. No e-mail sent: the e-mail provider secrets (RESEND_API_KEY, REMINDER_FROM_EMAIL) are not configured in Supabase.", { total });
+    } else {
+      status.textContent = t("Reminders sent: {total} in-app and {sent} e-mail.", { total, sent: data.sent });
     }
-    status.textContent = t("In-app reminders created: {total}. The e-mail function is not available, so no e-mail was sent.", {
-      total: (data ?? []).length
-    });
+    await loadAdminReminders();
+    return;
   }
+
+  console.error("The reminder function returned an error.", error);
+  const { status: httpStatus, detail } = await describeFunctionError(error);
+  const unreachable = httpStatus === undefined || httpStatus === 404 || error.name === "FunctionsFetchError" || error.name === "FunctionsRelayError";
+  if (!unreachable) {
+    status.textContent = t("The e-mail function refused the request ({code}): {error}", { code: httpStatus, error: detail || error.message });
+    return;
+  }
+  const fallback = await supabaseClient.rpc("admin_queue_payment_proof_reminders", {
+    p_user_id: userId, p_trigger_mode: "manual"
+  });
+  if (fallback.error) {
+    status.textContent = t("Could not send: {error}", { error: authErrorMessage(fallback.error) });
+    return;
+  }
+  status.textContent = t("In-app reminders created: {total}. The e-mail function is not deployed or unreachable, so no e-mail was sent.", {
+    total: (fallback.data ?? []).length
+  });
   await loadAdminReminders();
 }
 

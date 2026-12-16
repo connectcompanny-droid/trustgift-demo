@@ -12,6 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // "TrustGift <no-reply@your-domain>"), SITE_URL (default https://trustgift.shop). SUPABASE_URL,
 // SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase. Without RESEND_API_KEY the
 // in-app notification is still created and the log gets email_status = "email_provider_not_configured".
+// Needs migration 20261216070000 (email_error, email_sent_at columns on payment_reminder_logs).
 
 const allowedOrigins = [
   "https://trustgift.shop",
@@ -93,10 +94,15 @@ function renderEmail(recipient: Recipient, siteUrl: string) {
   return { subject: text.subject, html, plain };
 }
 
-async function sendEmail(recipient: Recipient, siteUrl: string): Promise<string> {
+type EmailResult = { status: "sent" | "failed" | "email_provider_not_configured"; detail: string | null };
+
+// The detail is a short provider status/message. It never contains the API key.
+async function sendEmail(recipient: Recipient, siteUrl: string): Promise<EmailResult> {
   const apiKey = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("REMINDER_FROM_EMAIL");
-  if (!apiKey || !from) return "email_provider_not_configured";
+  if (!apiKey || !from) {
+    return { status: "email_provider_not_configured", detail: "RESEND_API_KEY or REMINDER_FROM_EMAIL is not set" };
+  }
   const message = renderEmail(recipient, siteUrl);
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -105,13 +111,18 @@ async function sendEmail(recipient: Recipient, siteUrl: string): Promise<string>
       body: JSON.stringify({ from, to: [recipient.email], subject: message.subject, html: message.html, text: message.plain })
     });
     if (!response.ok) {
-      console.error("E-mail provider rejected a reminder.", response.status);
-      return "failed";
+      let providerMessage = "";
+      try {
+        const body = await response.json();
+        providerMessage = String(body?.message ?? body?.name ?? "").slice(0, 160);
+      } catch { /* body was not JSON */ }
+      console.error("E-mail provider rejected a reminder.", response.status, providerMessage);
+      return { status: "failed", detail: `HTTP ${response.status}${providerMessage ? `: ${providerMessage}` : ""}` };
     }
-    return "sent";
+    return { status: "sent", detail: null };
   } catch (error) {
     console.error("E-mail provider could not be reached.", error instanceof Error ? error.message : error);
-    return "failed";
+    return { status: "failed", detail: "Provider unreachable" };
   }
 }
 
@@ -179,17 +190,24 @@ Deno.serve(async request => {
   }
 
   const summary = { sent: 0, failed: 0, email_provider_not_configured: 0, in_app: recipients.length };
+  let firstError: string | null = null;
   for (const recipient of recipients) {
-    const status = await sendEmail(recipient, siteUrl);
-    if (status === "sent") summary.sent += 1;
-    else if (status === "failed") summary.failed += 1;
+    const result = await sendEmail(recipient, siteUrl);
+    if (result.status === "sent") summary.sent += 1;
+    else if (result.status === "failed") summary.failed += 1;
     else summary.email_provider_not_configured += 1;
+    if (result.detail && !firstError) firstError = result.detail;
     const { error } = await service
       .from("payment_reminder_logs")
-      .update({ channel_email: status === "sent", email_status: status })
+      .update({
+        channel_email: result.status === "sent",
+        email_status: result.status,
+        email_error: result.detail,
+        email_sent_at: result.status === "sent" ? new Date().toISOString() : null
+      })
       .eq("id", recipient.log_id);
     if (error) console.error("Could not record the e-mail status.", error.message);
   }
 
-  return json({ ok: true, mode, ...summary }, 200, origin);
+  return json({ ok: true, mode, ...summary, first_error: firstError }, 200, origin);
 });
