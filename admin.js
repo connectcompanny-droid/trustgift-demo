@@ -2017,6 +2017,14 @@ document.querySelector("#admin-panel-sponsorship").addEventListener("click", eve
   setAdminSponsorView("person");
 });
 
+// Where a re-entered member now sits, from the RPC result: FIFO position plus board slot or seat.
+function describeReentryPlacement(result) {
+  const place = result?.slot_number
+    ? t("Center {center}, position {slot}", { center: result.center_number, slot: result.slot_number })
+    : t("beneficiary seat of Center {center}", { center: result?.center_number ?? "?" });
+  return t("FIFO position {position} and {place}", { position: result?.live_position ?? "?", place });
+}
+
 async function runAdminUserAction(card, button, task, successMessage) {
   const status = document.querySelector("#admin-members-status");
   const controls = card.querySelectorAll("button, select");
@@ -2034,6 +2042,7 @@ async function runAdminUserAction(card, button, task, successMessage) {
     }
     await loadAdminPlanActivity();
     await loadAdminConfirmedTotals();
+    loadAdminReentries().catch(error => console.error("Could not refresh the re-entry list.", error));
     // Reloading the list replaces the card, restoring the correct enabled state.
     const keepMessage = successMessage;
     await loadAdminPlatformMembers();
@@ -2172,8 +2181,8 @@ document.querySelector("#admin-platform-members").addEventListener("click", asyn
       });
       if (error) throw error;
       result = data;
-    }, () => t("{user} was reintegrated into {plan} at position {position}.", {
-      user: label, plan: plan.name, position: result?.live_position ?? "?"
+    }, () => t("{user} was reintegrated into {plan}: {placement}.", {
+      user: label, plan: plan.name, placement: describeReentryPlacement(result)
     }));
   } else if (action === "move-up" || action === "move-down" || action === "move-to") {
     const planKey = button.dataset.planKey;
@@ -3390,8 +3399,8 @@ document.querySelector("#admin-reentry-list")?.addEventListener("click", async e
   try {
     const { data, error } = await supabaseClient.rpc("admin_approve_beneficiary_reentry", { p_request_id: button.dataset.requestId });
     if (error) throw error;
-    status.textContent = t("{user} was structured back into {plan} at position {position}.", {
-      user, plan: planName, position: data?.live_position ?? "?"
+    status.textContent = t("{user} was structured back into {plan}: {placement}.", {
+      user, plan: planName, placement: describeReentryPlacement(data)
     });
     await loadAdminReentries();
     await loadBoardsState();
