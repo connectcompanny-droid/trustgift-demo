@@ -3980,3 +3980,13 @@ document.querySelectorAll(".language").forEach(button => button.addEventListener
 }));
 
 initializeAdminConsole();
+
+// Keep sticky/fixed admin elements below the header even when it wraps onto two rows.
+(function trackAdminHeaderHeight() {
+  const header = document.querySelector(".admin-header");
+  if (!header) return;
+  const apply = () => document.documentElement.style.setProperty("--admin-header-h", `${header.offsetHeight}px`);
+  apply();
+  if (window.ResizeObserver) new ResizeObserver(apply).observe(header);
+  else window.addEventListener("resize", apply);
+})();
