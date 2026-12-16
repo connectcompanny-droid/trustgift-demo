@@ -1,2 +1,5 @@
 [functions.support-invitations]
 verify_jwt = false
+
+[functions.send-payment-proof-reminders]
+verify_jwt = false

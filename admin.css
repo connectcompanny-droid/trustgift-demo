@@ -27,6 +27,17 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-account-facts div { padding: 10px 12px; border: 1px solid #2e2938; border-radius: 10px; background: #111015; }
 .admin-account-facts dt { color: #9992a4; font-size: 11px; }
 .admin-account-facts dd { margin: 4px 0 0; color: #f3e6b3; font-weight: 800; overflow-wrap: anywhere; }
+.admin-reminder-form { display: grid; gap: 12px; margin: 10px 0; }
+.admin-reminder-toggle { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.admin-reminder-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.admin-reminder-fields label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.admin-reminder-duration { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.admin-reminder-fields input, .admin-reminder-fields select { height: 40px; padding: 0 10px; border: 1px solid #2a2b2f; border-radius: 10px; color: #eef0f3; background: #08090b; font-size: 13px; }
+.admin-reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.admin-reminder-list { display: grid; gap: 8px; margin: 10px 0; }
+.admin-reminder-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; font-size: 12.5px; }
+.admin-reminder-row small { display: block; color: #a8a2b6; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .admin-reminder-row { grid-template-columns: 1fr; } }
 .admin-reentry-filter { display: grid; gap: 6px; max-width: 260px; margin: 8px 0; font-size: 12px; font-weight: 700; }
 .admin-reentry-list { display: grid; gap: 8px; margin: 10px 0; }
 .admin-reentry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; }

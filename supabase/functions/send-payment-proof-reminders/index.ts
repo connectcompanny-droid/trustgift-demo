@@ -1,0 +1,195 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// Payment proof reminders: in-app notification (created in the database) + e-mail (sent here).
+//
+// Two callers:
+//   * Administrator (Admin panel): Authorization: Bearer <admin user JWT>, body { "user_id": "<uuid>" } for
+//     one member or {} for every eligible member. The admin RPC creates the notifications and logs.
+//   * Scheduler (pg_cron + pg_net): header x-cron-secret = CRON_SECRET, body { "mode": "auto" }. Only runs
+//     when payment_reminder_settings.auto_enabled is true and honours the delay / interval / maximum.
+//
+// Secrets (supabase secrets set ...): CRON_SECRET, RESEND_API_KEY, REMINDER_FROM_EMAIL (e.g.
+// "TrustGift <no-reply@your-domain>"), SITE_URL (default https://trustgift.shop). SUPABASE_URL,
+// SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase. Without RESEND_API_KEY the
+// in-app notification is still created and the log gets email_status = "email_provider_not_configured".
+
+const allowedOrigins = [
+  "https://trustgift.shop",
+  "https://www.trustgift.shop",
+  "https://connectcompanny-droid.github.io"
+];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Recipient = {
+  user_id: string;
+  username: string;
+  email: string;
+  language: string;
+  notification_id: string;
+  log_id: string;
+};
+
+function corsHeaders(origin: string | null) {
+  return {
+    ...(origin !== null && allowedOrigins.includes(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type, x-cron-secret",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin"
+  };
+}
+
+function json(body: Record<string, unknown>, status: number, origin: string | null) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json" }
+  });
+}
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
+
+const copy: Record<string, { subject: string; greeting: string; body: string; button: string; footer: string }> = {
+  EN: {
+    subject: "Your TrustGift payment proof is still missing",
+    greeting: "Hello {name},",
+    body: "Your account is ready, but we have not received your payment proof yet. Upload it from your dashboard to join a board.",
+    button: "Upload my payment proof",
+    footer: "If you already sent it, please ignore this message."
+  },
+  FR: {
+    subject: "Votre preuve de paiement TrustGift est toujours attendue",
+    greeting: "Bonjour {name},",
+    body: "Votre compte est prêt, mais nous n'avons pas encore reçu votre preuve de paiement. Envoyez-la depuis votre tableau de bord pour rejoindre un tableau.",
+    button: "Envoyer ma preuve de paiement",
+    footer: "Si vous l'avez déjà envoyée, ignorez ce message."
+  },
+  ES: {
+    subject: "Aún falta tu comprobante de pago de TrustGift",
+    greeting: "Hola {name},",
+    body: "Tu cuenta está lista, pero aún no hemos recibido tu comprobante de pago. Envíalo desde tu panel para unirte a un plan.",
+    button: "Enviar mi comprobante de pago",
+    footer: "Si ya lo enviaste, ignora este mensaje."
+  },
+  PT: {
+    subject: "Seu comprovante de pagamento TrustGift ainda não chegou",
+    greeting: "Olá {name},",
+    body: "Sua conta está pronta, mas ainda não recebemos seu comprovante de pagamento. Envie-o pelo seu painel para entrar em um quadro.",
+    button: "Enviar meu comprovante de pagamento",
+    footer: "Se você já enviou, ignore esta mensagem."
+  }
+};
+
+function renderEmail(recipient: Recipient, siteUrl: string) {
+  const text = copy[recipient.language] ?? copy.EN;
+  const name = escapeHtml(recipient.username);
+  const link = `${siteUrl}/#dashboard`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#111">
+  <p>${text.greeting.replace("{name}", name)}</p>
+  <p>${text.body}</p>
+  <p><a href="${link}" style="display:inline-block;padding:12px 18px;background:#a9df00;color:#111;text-decoration:none;border-radius:8px;font-weight:700">${text.button}</a></p>
+  <p style="color:#666;font-size:12px">${text.footer}</p>
+</div>`;
+  const plain = `${text.greeting.replace("{name}", recipient.username)}\n\n${text.body}\n\n${text.button}: ${link}\n\n${text.footer}`;
+  return { subject: text.subject, html, plain };
+}
+
+async function sendEmail(recipient: Recipient, siteUrl: string): Promise<string> {
+  const apiKey = Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("REMINDER_FROM_EMAIL");
+  if (!apiKey || !from) return "email_provider_not_configured";
+  const message = renderEmail(recipient, siteUrl);
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [recipient.email], subject: message.subject, html: message.html, text: message.plain })
+    });
+    if (!response.ok) {
+      console.error("E-mail provider rejected a reminder.", response.status);
+      return "failed";
+    }
+    return "sent";
+  } catch (error) {
+    console.error("E-mail provider could not be reached.", error instanceof Error ? error.message : error);
+    return "failed";
+  }
+}
+
+Deno.serve(async request => {
+  const origin = request.headers.get("Origin");
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) return json({ error: "Function is not configured" }, 500, origin);
+  const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const siteUrl = (Deno.env.get("SITE_URL") ?? "https://trustgift.shop").replace(/\/$/, "");
+
+  let payload: { user_id?: unknown; mode?: unknown } = {};
+  try {
+    payload = await request.json();
+  } catch {
+    payload = {};
+  }
+
+  let recipients: Recipient[] = [];
+  let mode: "auto" | "manual";
+
+  const cronSecret = Deno.env.get("CRON_SECRET");
+  const presentedSecret = request.headers.get("x-cron-secret");
+  if (presentedSecret !== null) {
+    // Scheduler.
+    if (!cronSecret || presentedSecret !== cronSecret) return json({ error: "Forbidden" }, 403, origin);
+    mode = "auto";
+    const { data, error } = await service.rpc("queue_payment_proof_reminders", {
+      p_user_id: null, p_trigger_mode: "auto", p_triggered_by: null
+    });
+    if (error) {
+      console.error("Could not queue the automatic reminders.", error.message);
+      return json({ error: "Could not queue reminders" }, 500, origin);
+    }
+    recipients = (data ?? []) as Recipient[];
+  } else {
+    // Administrator: the admin RPC itself checks the admin claim of the caller's JWT.
+    mode = "manual";
+    const authorization = request.headers.get("Authorization");
+    if (!authorization) return json({ error: "Sign in as an administrator" }, 401, origin);
+    const userClient = createClient(url, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false }
+    });
+    const { data: userData, error: userError } = await userClient.auth.getUser();
+    if (userError || !userData.user) return json({ error: "Invalid session" }, 401, origin);
+    if (userData.user.app_metadata?.trustgift_admin !== true) return json({ error: "Administrators only" }, 403, origin);
+
+    let targetUser: string | null = null;
+    if (payload.user_id !== undefined && payload.user_id !== null) {
+      if (typeof payload.user_id !== "string" || !UUID_REGEX.test(payload.user_id)) {
+        return json({ error: "Invalid user" }, 400, origin);
+      }
+      targetUser = payload.user_id;
+    }
+    const { data, error } = await userClient.rpc("admin_queue_payment_proof_reminders", {
+      p_user_id: targetUser, p_trigger_mode: "manual"
+    });
+    if (error) return json({ error: error.message }, 400, origin);
+    recipients = (data ?? []) as Recipient[];
+  }
+
+  const summary = { sent: 0, failed: 0, email_provider_not_configured: 0, in_app: recipients.length };
+  for (const recipient of recipients) {
+    const status = await sendEmail(recipient, siteUrl);
+    if (status === "sent") summary.sent += 1;
+    else if (status === "failed") summary.failed += 1;
+    else summary.email_provider_not_configured += 1;
+    const { error } = await service
+      .from("payment_reminder_logs")
+      .update({ channel_email: status === "sent", email_status: status })
+      .eq("id", recipient.log_id);
+    if (error) console.error("Could not record the e-mail status.", error.message);
+  }
+
+  return json({ ok: true, mode, ...summary }, 200, origin);
+});

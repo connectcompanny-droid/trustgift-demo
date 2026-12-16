@@ -1979,6 +1979,8 @@ function setSignedOutView() {
   renderReferralNetwork();
   referralCommissions = null;
   renderReferralCommissions();
+  memberNotifications = [];
+  renderMemberNotifications();
   document.querySelector("#referrals-code").textContent = "—";
   document.querySelector("#referrals-paid").textContent = "0";
   document.querySelector("#referrals-awaiting-payment").textContent = "0";
@@ -2050,6 +2052,8 @@ async function loadProfile(user) {
   renderReferralNetwork();
   loadReferralCommissions();
   loadCryptoWallets();
+  loadMemberNotifications();
+  saveMemberLanguage();
   document.querySelector("#profile-info-form").elements.firstName.value = profile.first_name;
   document.querySelector("#profile-info-form").elements.lastName.value = profile.last_name;
   document.querySelector("#profile-info-form").elements.username.value = profile.username;
@@ -2399,6 +2403,88 @@ let referralProgressFilter = "all";
 // "My referral commissions": the RPC only ever returns the signed-in member's own rows.
 let referralCommissions = null;
 const formatCommission = value => `$${Number(value ?? 0).toFixed(2)}`;
+
+// In-app notifications (payment proof reminders): a banner with a button to the upload area and a "mark as read".
+let memberNotifications = [];
+
+function renderMemberNotifications() {
+  const container = document.querySelector("#member-notifications");
+  if (!container) return;
+  container.replaceChildren();
+  container.hidden = !memberNotifications.length;
+  memberNotifications.forEach(notification => {
+    const card = document.createElement("article");
+    card.className = "member-notification";
+    card.dataset.notificationId = notification.id;
+    const text = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = t(notification.title);
+    const body = document.createElement("p");
+    body.textContent = t(notification.body);
+    text.append(title, body);
+    const actions = document.createElement("div");
+    actions.className = "member-notification-actions";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "button";
+    go.dataset.notificationAction = "upload";
+    go.textContent = t("Upload my payment proof");
+    const read = document.createElement("button");
+    read.type = "button";
+    read.className = "button secondary-copy";
+    read.dataset.notificationAction = "read";
+    read.textContent = t("Mark as read");
+    actions.append(go, read);
+    card.append(text, actions);
+    container.append(card);
+  });
+}
+
+async function loadMemberNotifications() {
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_unread_notifications");
+    if (error) throw error;
+    memberNotifications = data ?? [];
+  } catch (error) {
+    // Migration 20261216050000 not applied yet: no banner.
+    console.error("Could not load notifications.", error);
+    memberNotifications = [];
+  }
+  renderMemberNotifications();
+}
+
+function saveMemberLanguage() {
+  const language = window.TRUSTGIFT_I18N?.getLanguage?.();
+  if (!currentUser || !supabaseClient || !language) return;
+  supabaseClient.rpc("set_my_preferred_language", { p_language: language })
+    .then(({ error }) => { if (error) console.error("Could not save the language preference.", error); });
+}
+
+document.querySelector("#member-notifications")?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-notification-action]");
+  if (!button) return;
+  const card = button.closest("[data-notification-id]");
+  if (button.dataset.notificationAction === "upload") {
+    (document.querySelector("#levels-grid") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  button.disabled = true;
+  try {
+    const { error } = await supabaseClient.rpc("mark_my_notification_read", { p_notification_id: card.dataset.notificationId });
+    if (error) throw error;
+    memberNotifications = memberNotifications.filter(item => item.id !== card.dataset.notificationId);
+    renderMemberNotifications();
+  } catch (error) {
+    console.error("Could not mark the notification as read.", error);
+    button.disabled = false;
+    showToast(t("Could not update the notification."));
+  }
+});
+
+document.addEventListener("trustgift-language-change", () => {
+  renderMemberNotifications();
+  saveMemberLanguage();
+});
 
 async function loadReferralCommissions() {
   try {

@@ -3340,6 +3340,157 @@ async function loadAdminAuditLog() {
   });
 }
 
+// ---- Payment proof reminders -------------------------------------------------------------
+function splitDuration(minutes) {
+  const value = Number(minutes);
+  if (value % 1440 === 0) return { amount: value / 1440, unit: 1440 };
+  if (value % 60 === 0) return { amount: value / 60, unit: 60 };
+  return { amount: value, unit: 1 };
+}
+
+function readDuration(valueId, unitId) {
+  return Math.round(Number(document.querySelector(valueId).value) * Number(document.querySelector(unitId).value));
+}
+
+function elapsedLabel(from) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(from).getTime()) / 60000));
+  if (minutes < 60) return t("{n} min", { n: minutes });
+  if (minutes < 1440) return t("{n} h", { n: Math.floor(minutes / 60) });
+  return t("{n} d", { n: Math.floor(minutes / 1440) });
+}
+
+async function loadAdminReminders() {
+  const list = document.querySelector("#admin-reminder-list");
+  if (!list || !isTrustGiftAdmin()) return;
+  const { data, error } = await supabaseClient.rpc("admin_get_payment_reminder_dashboard");
+  list.replaceChildren();
+  if (error) {
+    const failed = document.createElement("p");
+    failed.textContent = t("Could not load the reminders: {error}", { error: authErrorMessage(error) });
+    list.append(failed);
+    return;
+  }
+  const settings = data.settings;
+  document.querySelector("#reminder-auto").checked = Boolean(settings.auto_enabled);
+  const initial = splitDuration(settings.initial_delay_minutes);
+  document.querySelector("#reminder-initial-value").value = initial.amount;
+  document.querySelector("#reminder-initial-unit").value = String(initial.unit);
+  const repeat = splitDuration(settings.repeat_interval_minutes);
+  document.querySelector("#reminder-repeat-value").value = repeat.amount;
+  document.querySelector("#reminder-repeat-unit").value = String(repeat.unit);
+  document.querySelector("#reminder-max").value = settings.max_reminders;
+
+  if (!data.members.length) {
+    const empty = document.createElement("p");
+    empty.textContent = t("No member is waiting to submit a payment proof.");
+    list.append(empty);
+    return;
+  }
+  data.members.forEach(member => {
+    const row = document.createElement("div");
+    row.className = "admin-reminder-row";
+    const who = document.createElement("div");
+    const name = document.createElement("strong");
+    name.dataset.i18nIgnore = "";
+    name.textContent = `@${member.username}`;
+    const mail = document.createElement("small");
+    mail.dataset.i18nIgnore = "";
+    mail.textContent = member.email ?? "";
+    who.append(name, mail);
+    const stats = document.createElement("div");
+    const registered = document.createElement("small");
+    registered.textContent = `${t("Registered")}: ${formatTimestamp(new Date(member.registered_at).getTime())} · ${t("{elapsed} since sign-up", { elapsed: elapsedLabel(member.registered_at) })}`;
+    const sent = document.createElement("small");
+    sent.textContent = `${t("Reminders sent")}: ${member.reminder_count}`
+      + (member.last_reminded_at ? ` · ${t("Last reminder")}: ${formatTimestamp(new Date(member.last_reminded_at).getTime())}` : "");
+    stats.append(registered, sent);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button secondary-copy";
+    button.dataset.reminderUser = member.user_id;
+    button.textContent = t("Send a reminder");
+    row.append(who, stats, button);
+    list.append(row);
+  });
+}
+
+// Edge Function = in-app notification + e-mail. If it is not deployed yet, fall back to the in-app
+// notification alone (admin RPC) and say so.
+async function sendPaymentReminders(userId) {
+  const status = document.querySelector("#reminder-status");
+  status.textContent = t("Working…");
+  try {
+    const { data, error } = await supabaseClient.functions.invoke("send-payment-proof-reminders", {
+      body: userId ? { user_id: userId } : {}
+    });
+    if (error) throw error;
+    status.textContent = t("Reminders created: {total}. E-mails sent: {sent}. E-mail not configured: {unconfigured}. E-mail failed: {failed}.", {
+      total: data.in_app, sent: data.sent, unconfigured: data.email_provider_not_configured, failed: data.failed
+    });
+  } catch (functionError) {
+    console.error("The reminder function failed; sending the in-app notification only.", functionError);
+    const { data, error } = await supabaseClient.rpc("admin_queue_payment_proof_reminders", {
+      p_user_id: userId, p_trigger_mode: "manual"
+    });
+    if (error) {
+      status.textContent = t("Could not send: {error}", { error: authErrorMessage(error) });
+      return;
+    }
+    status.textContent = t("In-app reminders created: {total}. The e-mail function is not available, so no e-mail was sent.", {
+      total: (data ?? []).length
+    });
+  }
+  await loadAdminReminders();
+}
+
+document.querySelector("#admin-reminder-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const status = document.querySelector("#reminder-status");
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const { error } = await supabaseClient.rpc("admin_update_payment_reminder_settings", {
+      p_auto_enabled: document.querySelector("#reminder-auto").checked,
+      p_initial_delay_minutes: readDuration("#reminder-initial-value", "#reminder-initial-unit"),
+      p_repeat_interval_minutes: readDuration("#reminder-repeat-value", "#reminder-repeat-unit"),
+      p_max_reminders: Number(document.querySelector("#reminder-max").value)
+    });
+    if (error) throw error;
+    status.textContent = t("Reminder settings saved.");
+    loadAdminAuditLog().catch(auditError => console.error("Could not refresh the action log.", auditError));
+  } catch (error) {
+    console.error("Could not save the reminder settings.", error);
+    status.textContent = t("Could not save the settings: {error}", { error: authErrorMessage(error) });
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#reminder-send-all")?.addEventListener("click", async event => {
+  if (!window.confirm(t("Send a payment proof reminder now to every eligible member?"))) return;
+  event.currentTarget.disabled = true;
+  try {
+    await sendPaymentReminders(null);
+  } finally {
+    event.currentTarget.disabled = false;
+  }
+});
+
+document.querySelector("#reminder-refresh")?.addEventListener("click", () => {
+  loadAdminReminders().catch(error => console.error("Could not refresh the reminders.", error));
+});
+
+document.querySelector("#admin-reminder-list")?.addEventListener("click", async event => {
+  const button = event.target.closest("button[data-reminder-user]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await sendPaymentReminders(button.dataset.reminderUser);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function loadAdminReentries() {
   const list = document.querySelector("#admin-reentry-list");
   if (!list || !isTrustGiftAdmin()) return;
@@ -3535,6 +3686,7 @@ async function loadAdminConsoleData() {
   if (isTrustGiftAdmin()) {
     loadAdminWallets().catch(error => console.error("Could not load the payment wallets.", error));
     loadAdminReentries().catch(error => console.error("Could not load the re-entry list.", error));
+    loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
     await loadBoardsState();
     renderAdminCenterSummary();
     await loadSupportAccess();

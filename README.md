@@ -33,7 +33,7 @@ demo points only.
    - [`supabase/migrations/20261209203400_admin_platform_member_directory.sql`](./supabase/migrations/20261209203400_admin_platform_member_directory.sql)
    - [`supabase/migrations/20261209210000_sequential_center_cascade.sql`](./supabase/migrations/20261209210000_sequential_center_cascade.sql)
    - Then every later file in `supabase/migrations/` in filename order, ending with
-     [`20261216040000_fix_reentry_sync_board_and_fifo.sql`](./supabase/migrations/20261216040000_fix_reentry_sync_board_and_fifo.sql)
+     [`20261216050000_payment_proof_reminders.sql`](./supabase/migrations/20261216050000_payment_proof_reminders.sql)
 3. Copy the project URL and the **publishable key** (or legacy `anon` key)
    from Project Settings → API into `supabase-config.js`. Set `siteUrl` to the
    public HTTPS URL of this app; email confirmations use this value instead of
@@ -198,3 +198,13 @@ privacy retention details before public commercial use.
 
 The amounts and queue details on the levels page are illustrative only. Do
 not use this demo to collect real payments or promise returns.
+
+## Payment proof reminders (e-mail + in-app)
+
+1. Apply `20261216050000_payment_proof_reminders.sql`.
+2. Deploy the function and set its secrets:
+   `supabase functions deploy send-payment-proof-reminders` and
+   `supabase secrets set CRON_SECRET=... RESEND_API_KEY=... REMINDER_FROM_EMAIL="TrustGift <no-reply@your-domain>" SITE_URL=https://trustgift.shop`.
+   Without `RESEND_API_KEY` the in-app notification is still created and the log shows `email_provider_not_configured`.
+3. Automatic mode: enable `pg_cron` and `pg_net`, then run the `cron.schedule(...)` statement written in the header of the migration (replace `<PROJECT_REF>` and `<CRON_SECRET>`).
+4. Admin: Entry Reviews & Proofs → "Payment proof reminders" (toggle, delays, maximum, manual sends).
