@@ -1773,6 +1773,7 @@ function activateAdminTab(tabName, moveFocus = false) {
   currentAdminSection = tabName;
   window.history.replaceState(null, "", `#${tabName}`);
   if (tabName === "sponsorship") loadAdminSponsorship();
+  if (tabName === "centers") loadAdminReentries();
   if (moveFocus) selectedTab.focus();
 }
 
@@ -3330,6 +3331,79 @@ async function loadAdminAuditLog() {
   });
 }
 
+async function loadAdminReentries() {
+  const list = document.querySelector("#admin-reentry-list");
+  if (!list || !isTrustGiftAdmin()) return;
+  const planKey = document.querySelector("#admin-reentry-plan").value || null;
+  const { data, error } = await supabaseClient.rpc("admin_list_beneficiary_reentries", { p_plan_key: planKey });
+  list.replaceChildren();
+  if (error) {
+    const failed = document.createElement("p");
+    failed.textContent = t("Could not load the re-entry list: {error}", { error: authErrorMessage(error) });
+    list.append(failed);
+    return;
+  }
+  if (!data?.length) {
+    const empty = document.createElement("p");
+    empty.textContent = t("No beneficiary is waiting to return to the boards.");
+    list.append(empty);
+    return;
+  }
+  data.forEach(item => {
+    const plan = levels.find(level => level.key === item.plan_key);
+    const row = document.createElement("div");
+    row.className = "admin-reentry-row";
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.dataset.i18nIgnore = "";
+    name.textContent = item.username;
+    const detail = document.createElement("small");
+    detail.textContent = `${plan?.name ?? item.plan_key} · ${t("Cycle {cycle} completed", { cycle: item.completed_cycle ?? "?" })}`
+      + (item.completed_at ? ` · ${formatTimestamp(new Date(item.completed_at).getTime())}` : "");
+    info.append(name, detail);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button admin-user-reintegrate-button";
+    button.dataset.requestId = item.request_id;
+    button.dataset.username = item.username;
+    button.dataset.planName = plan?.name ?? item.plan_key;
+    button.disabled = !item.can_reintegrate;
+    button.textContent = t("Structure / Reintegrate into board");
+    row.append(info, button);
+    list.append(row);
+  });
+}
+
+document.querySelector("#admin-reentry-plan")?.addEventListener("change", () => {
+  loadAdminReentries().catch(error => console.error("Could not load the re-entry list.", error));
+});
+
+document.querySelector("#admin-reentry-list")?.addEventListener("click", async event => {
+  const button = event.target.closest("button[data-request-id]");
+  if (!button) return;
+  const status = document.querySelector("#admin-reentry-status");
+  const user = button.dataset.username;
+  const planName = button.dataset.planName;
+  if (!window.confirm(t("Structure {user} back into {plan}? No new payment or proof is required. They join the end of the {plan} queue and nobody already waiting moves.", { user, plan: planName }))) return;
+  button.disabled = true;
+  status.textContent = t("Saving…");
+  try {
+    const { data, error } = await supabaseClient.rpc("admin_approve_beneficiary_reentry", { p_request_id: button.dataset.requestId });
+    if (error) throw error;
+    status.textContent = t("{user} was structured back into {plan} at position {position}.", {
+      user, plan: planName, position: data?.live_position ?? "?"
+    });
+    await loadAdminReentries();
+    await loadBoardsState();
+    renderAdminCenterSummary();
+    loadAdminPlatformMembers().catch(error => console.error("Could not refresh the members.", error));
+  } catch (error) {
+    console.error("Could not structure the beneficiary back into the board.", error);
+    status.textContent = t("Could not reintegrate: {error}", { error: authErrorMessage(error) });
+    button.disabled = false;
+  }
+});
+
 function createAdminWalletRow(wallet) {
   const option = CRYPTO.parseKey(`${wallet.token_symbol}:${wallet.network_code}`);
   const network = CRYPTO.networkLabel(wallet.network_code);
@@ -3451,6 +3525,7 @@ document.querySelector("#admin-wallet-list")?.addEventListener("submit", async e
 async function loadAdminConsoleData() {
   if (isTrustGiftAdmin()) {
     loadAdminWallets().catch(error => console.error("Could not load the payment wallets.", error));
+    loadAdminReentries().catch(error => console.error("Could not load the re-entry list.", error));
     await loadBoardsState();
     renderAdminCenterSummary();
     await loadSupportAccess();

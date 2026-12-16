@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
     <link rel="stylesheet" href="styles.css?v=38">
-    <link rel="stylesheet" href="admin.css?v=7">
+    <link rel="stylesheet" href="admin.css?v=8">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -228,6 +228,24 @@
               <div class="admin-center-summary" id="admin-centers-summary" aria-live="polite">
                 <p class="admin-center-empty">Center state will appear after authenticated board data loads.</p>
               </div>
+            </section>
+            <section class="surface-card admin-reentry-panel" aria-labelledby="admin-reentry-title">
+              <div class="profile-section-title">
+                <h2 id="admin-reentry-title">Beneficiaries ready to return to the boards</h2>
+                <p>Members who completed a cycle as beneficiary. Structure them back into their board at the end of the queue with no new payment. This is separate from demotion.</p>
+              </div>
+              <label class="admin-reentry-filter" for="admin-reentry-plan">Board
+                <select id="admin-reentry-plan">
+                  <option value="">All boards</option>
+                  <option value="bronze">Bronze</option>
+                  <option value="silver">Prata</option>
+                  <option value="gold">Ouro</option>
+                  <option value="platinum">Platinum</option>
+                  <option value="palladium">Palladium</option>
+                </select>
+              </label>
+              <div class="admin-reentry-list" id="admin-reentry-list"><p>Loading…</p></div>
+              <p class="auth-status" id="admin-reentry-status" role="status"></p>
             </section>
           </section>
 
@@ -471,8 +489,8 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=48"></script>
+    <script src="translations.js?v=49"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="admin.js?v=11"></script>
+    <script src="admin.js?v=12"></script>
   </body>
 </html>

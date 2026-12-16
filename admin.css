@@ -27,6 +27,10 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-account-facts div { padding: 10px 12px; border: 1px solid #2e2938; border-radius: 10px; background: #111015; }
 .admin-account-facts dt { color: #9992a4; font-size: 11px; }
 .admin-account-facts dd { margin: 4px 0 0; color: #f3e6b3; font-weight: 800; overflow-wrap: anywhere; }
+.admin-reentry-filter { display: grid; gap: 6px; max-width: 260px; margin: 8px 0; font-size: 12px; font-weight: 700; }
+.admin-reentry-list { display: grid; gap: 8px; margin: 10px 0; }
+.admin-reentry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; }
+.admin-reentry-row small { display: block; color: #a8a2b6; }
 .admin-wallet-list { display: grid; gap: 10px; margin: 10px 0; }
 .admin-wallet-row { display: grid; gap: 8px; padding: 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; }
 .admin-wallet-row-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
