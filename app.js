@@ -383,22 +383,12 @@ async function loadBoardsState() {
         isCurrentUser: item.is_current_user === true
       })),
       fifoTotal: Number(remote.fifo_total ?? (Array.isArray(remote.fifo_queue) ? remote.fifo_queue.length : 0)),
-      completedCenters: Array.isArray(remote.completed_centers) ? remote.completed_centers.map(item => ({
-        centerNumber: Number(item.center_number),
-        cycleNumber: Number(item.cycle_number),
-        beneficiary: String(item.beneficiary ?? ""),
-        receivedPoints: Number(item.received_points ?? 0),
-        completedAt: Number(item.completed_at ?? 0),
-        donors: Array.isArray(item.donors) ? item.donors : []
-      })) : [],
-      completedTurns: Array.isArray(remote.completed_cycles_history) ? remote.completed_cycles_history.map(item => ({
-        queueNumber: Number(item.queue_number),
-        username: String(item.username ?? ""),
-        centerNumber: Number(item.center_number),
-        cycleNumber: Number(item.cycle_number),
-        completedAt: Number(item.completed_at ?? 0),
-        isCurrentUser: item.is_current_user === true
-      })) : [],
+      // Completed cycle history and completed centers are admin-only: the public view keeps nothing
+      // but whether the signed-in member has finished a cycle (used for a one-line hint).
+      completedCenters: [],
+      completedTurns: Array.isArray(remote.completed_cycles_history)
+        ? remote.completed_cycles_history.filter(item => item.is_current_user === true).map(() => ({ isCurrentUser: true }))
+        : [],
       member: remote.member && typeof remote.member === "object" ? {
         queueNumber: remote.member.permanent_queue_number ?? null,
         status: remote.member.status ?? null,
@@ -782,7 +772,7 @@ function renderParallelCentersOverview(table) {
           class="parallel-center-card state-${center.sequenceState} ${isSelected ? "selected" : ""}">
           <div class="parallel-center-top">
             <strong>CENTER ${center.centerNumber}</strong>
-            <span class="center-status-pill ${center.sequenceState}">${center.sequenceState === "filling" ? t("Filling now") : center.sequenceState === "completed" ? t("Completed") : t("Waiting turn")}</span>
+            <span class="center-status-pill ${center.sequenceState === "filling" ? "filling" : "waiting_turn"}">${center.sequenceState === "filling" ? t("Filling now") : t("Waiting turn")}</span>
           </div>
           <div class="parallel-center-beneficiary" data-i18n-ignore>${center.centerUser || t("Awaiting assignment")}</div>
           <small class="parallel-center-id" data-i18n-ignore>${center.centerId}</small>
@@ -837,35 +827,11 @@ function renderFifoQueueSection(table) {
   </section>`;
 }
 
-function renderCompletedTurnsHtml(items) {
-  if (!items.length) return `<p class="empty-copy">${t("No completed cycles yet.")}</p>`;
-  return `<ol class="fifo-queue-list fifo-permanent-list">${[...items].reverse().map(item => `<li class="fifo-queue-item fifo-completed ${item.isCurrentUser ? "current-member-position" : ""}">
-      <span class="fifo-order">${t("Entry no. {number}", { number: item.queueNumber })}</span>
-      <strong data-i18n-ignore>@${escapeHtml(item.username)}</strong>
-      <small class="fifo-assigned-center">${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}${item.completedAt ? ` · <time>${formatTimestamp(item.completedAt)}</time>` : ""}</small>
-      <span class="position-status-tag fifo-completed">${t("Completed")}</span>
-    </li>`).join("")}</ol>`;
-}
-
-function renderCompletedCentersHtml(table, showAmounts = false) {
-  if (!table.completedCenters.length) return `<p class="empty-copy">${t("No completed centers yet.")}</p>`;
-  return `<ul class="completed-centers-list">${table.completedCenters.map(item => `<li>
-    <details>
-      <summary><strong>${t("Center {number}", { number: item.centerNumber })} · ${t("Cycle {number}", { number: item.cycleNumber })}</strong>
-        <span data-i18n-ignore>@${escapeHtml(item.beneficiary || "—")}</span>
-        ${showAmounts ? `<span>${formatNumber(item.receivedPoints)}</span>` : ""}
-        <time>${item.completedAt ? formatTimestamp(item.completedAt) : ""}</time></summary>
-      <ol>${item.donors.map(donor => `<li><span>${t("Place #{number}", { number: donor.place_number })}</span> <span data-i18n-ignore>@${escapeHtml(donor.username)}</span></li>`).join("")}</ol>
-    </details>
-  </li>`).join("")}</ul>`;
-}
-
 function renderMemberPanel(table) {
   const member = table.member;
   if (!member) return "";
   const isQueued = member.queueNumber !== null && member.queueNumber !== undefined;
-  const completedTurns = table.completedTurns.filter(turn => turn.isCurrentUser);
-  if (!isQueued && !completedTurns.length && !member.transactions.length) return "";
+  if (!isQueued && !member.transactions.length) return "";
   const statusLabel = isQueued
     ? fifoStatusMeta({ roleStatus: member.status, queueNumber: member.queueNumber }).label
     : t("Not in the active queue");
@@ -879,9 +845,6 @@ function renderMemberPanel(table) {
       <div><dt>${t("Assigned Center")}</dt><dd>${member.assignedCenter ? t("Center {number}", { number: member.assignedCenter }) : "—"}</dd></div>
       <div><dt>${t("Current Status")}</dt><dd>${statusLabel}</dd></div>
     </dl>
-    <details class="member-queue-details"><summary>${t("Your completed cycles")} (${completedTurns.length})</summary>
-      ${renderCompletedTurnsHtml(completedTurns)}
-    </details>
     <details class="member-queue-details"><summary>${t("Donation History")} (${member.donationsSent.length})</summary>
       ${member.donationsSent.length ? `<ul>${member.donationsSent.map(item => `<li><time>${when(item.confirmed_at)}</time> <strong>${money(item.amount)}</strong> ${item.center_number ? `· ${t("Center {number}", { number: item.center_number })}` : ""}</li>`).join("")}</ul>` : `<p class="empty-copy">${t("No records yet.")}</p>`}
     </details>
@@ -923,7 +886,6 @@ function renderTablesNow() {
           <div><span>${t("Assigned Center")}</span><strong>${table.member.assignedCenter ? t("Center {number}", { number: table.member.assignedCenter }) : "—"}</strong></div>` : ""}
           <div><span>${t("Cycle progress")}</span><strong>${table.entriesThisCycle}/${boardPositionCount}</strong></div>
           <div><span>${t("Gifts received")}</span><strong>${table.giftsReceivedCount}</strong></div>
-          <div><span>${t("Completed cycles")}</span><strong>${table.completedCycles}</strong></div>
           <p>${nextTableCopy}</p>
         </div>`
       : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
@@ -1641,13 +1603,10 @@ function renderBoard(index) {
     <div class="demo-board-summary" role="status">
       <span>${t("{count}/10 positions filled", { count: activeCenter.entriesThisCycle })}</span>
       <span>${t("Gifts received")}: ${giftsReceivedCount}</span>
-      <span>${t("Completed cycles")}: ${activeCenter.completedCycles}</span>
     </div>
     ${tenPositionsSection}
     ${renderMemberPanel(table)}
     ${renderFifoQueueSection(table)}
-    <section class="completed-centers-panel"><h4>${t("Completed Cycle History")} (${table.completedTurns.length})</h4>${renderCompletedTurnsHtml(table.completedTurns)}</section>
-    <section class="completed-centers-panel"><h4>${t("Completed Centers")}</h4>${renderCompletedCentersHtml(table)}</section>
     ${joinSection}
     <details class="demo-history">
       <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
