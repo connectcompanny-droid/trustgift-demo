@@ -476,7 +476,7 @@ function showToast(message) {
 // "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
 const CRYPTO = window.TRUSTGIFT_CRYPTO;
 let adminMemberPaymentChoices = new Map();
-const adminSectionNames = ["overview", "clients", "sponsorship", "review", "centers", "support", "settings"];
+const adminSectionNames = ["overview", "clients", "sponsorship", "signups", "review", "centers", "support", "settings"];
 function authErrorMessage(error) {
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
     return "That username or e-mail is already in use.";
@@ -1774,6 +1774,7 @@ function activateAdminTab(tabName, moveFocus = false) {
   window.history.replaceState(null, "", `#${tabName}`);
   if (tabName === "sponsorship") loadAdminSponsorship();
   if (tabName === "centers") loadAdminReentries();
+  if (tabName === "signups") loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
   if (moveFocus) selectedTab.focus();
 }
 
@@ -3362,7 +3363,8 @@ function elapsedLabel(from) {
 async function loadAdminReminders() {
   const list = document.querySelector("#admin-reminder-list");
   if (!list || !isTrustGiftAdmin()) return;
-  const { data, error } = await supabaseClient.rpc("admin_get_payment_reminder_dashboard");
+  const search = document.querySelector("#reminder-search")?.value.trim() || null;
+  const { data, error } = await supabaseClient.rpc("admin_get_payment_reminder_dashboard", { p_search: search });
   list.replaceChildren();
   if (error) {
     const failed = document.createElement("p");
@@ -3379,6 +3381,9 @@ async function loadAdminReminders() {
   document.querySelector("#reminder-repeat-value").value = repeat.amount;
   document.querySelector("#reminder-repeat-unit").value = String(repeat.unit);
   document.querySelector("#reminder-max").value = settings.max_reminders;
+  setSignupsBadge(data.pending_count);
+  const counts = document.querySelector("#reminder-counts");
+  if (counts) counts.textContent = t("{pending} members without a proof · {eligible} eligible for a reminder now", { pending: data.pending_count, eligible: data.eligible_count });
 
   if (!data.members.length) {
     const empty = document.createElement("p");
@@ -3397,6 +3402,12 @@ async function loadAdminReminders() {
     mail.dataset.i18nIgnore = "";
     mail.textContent = member.email ?? "";
     who.append(name, mail);
+    if (!member.email_confirmed) {
+      const flag = document.createElement("span");
+      flag.className = "admin-reminder-flag";
+      flag.textContent = t("E-mail not confirmed yet");
+      who.append(flag);
+    }
     const stats = document.createElement("div");
     const registered = document.createElement("small");
     registered.textContent = `${t("Registered")}: ${formatTimestamp(new Date(member.registered_at).getTime())} · ${t("{elapsed} since sign-up", { elapsed: elapsedLabel(member.registered_at) })}`;
@@ -3408,7 +3419,8 @@ async function loadAdminReminders() {
     button.type = "button";
     button.className = "button secondary-copy";
     button.dataset.reminderUser = member.user_id;
-    button.textContent = t("Send a reminder");
+    button.textContent = t("Send notification");
+    if (!member.email_confirmed) button.title = t("In-app notification only until the e-mail is confirmed");
     row.append(who, stats, button);
     list.append(row);
   });
@@ -3490,6 +3502,130 @@ document.querySelector("#admin-reminder-list")?.addEventListener("click", async 
     button.disabled = false;
   }
 });
+
+function setSignupsBadge(count) {
+  const badge = document.querySelector("#signups-badge");
+  if (!badge) return;
+  const total = Number(count) || 0;
+  badge.textContent = total > 99 ? "99+" : String(total);
+  badge.hidden = total === 0;
+}
+
+let reminderSearchTimer;
+document.querySelector("#reminder-search")?.addEventListener("input", () => {
+  clearTimeout(reminderSearchTimer);
+  reminderSearchTimer = setTimeout(() => {
+    loadAdminReminders().catch(error => console.error("Could not search the members.", error));
+  }, 300);
+});
+
+// ---- Live payment proof alerts (sound + toast) -----------------------------------------------
+const ADMIN_SOUND_KEY = "trustgift_admin_sound_enabled";
+const PROOF_POLL_MS = 15000;
+let adminAudioContext = null;
+let proofAlertsStarted = false;
+let proofCursor = null;
+const seenProofIds = new Set();
+
+function isAdminSoundEnabled() {
+  try { return window.localStorage.getItem(ADMIN_SOUND_KEY) !== "false"; } catch { return true; }
+}
+
+function renderAdminSoundToggle() {
+  const toggle = document.querySelector("#admin-sound-toggle");
+  if (!toggle) return;
+  const on = isAdminSoundEnabled();
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.textContent = on ? t("Sound alerts: On") : t("Sound alerts: Off");
+}
+
+function getAdminAudioContext() {
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
+  adminAudioContext ??= new AudioCtor();
+  if (adminAudioContext.state === "suspended") adminAudioContext.resume().catch(() => {});
+  return adminAudioContext;
+}
+
+// Two soft sine tones (A5 then E6), generated with the Web Audio API; no audio file needed.
+function playAdminChime() {
+  try {
+    const context = getAdminAudioContext();
+    if (!context) return;
+    const start = context.currentTime + 0.02;
+    [[880, 0], [1318.5, 0.18]].forEach(([frequency, offset]) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, start + offset);
+      gain.gain.exponentialRampToValueAtTime(0.25, start + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.45);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(start + offset);
+      oscillator.stop(start + offset + 0.5);
+    });
+  } catch (error) {
+    console.error("Could not play the alert sound.", error);
+  }
+}
+
+function handleNewPaymentProof(proof) {
+  if (!proof?.activity_id || seenProofIds.has(proof.activity_id)) return;
+  seenProofIds.add(proof.activity_id);
+  if (proof.created_at && (!proofCursor || proof.created_at > proofCursor)) proofCursor = proof.created_at;
+  if (isAdminSoundEnabled()) playAdminChime();
+  showToast(t("New payment proof received from @{username}", { username: proof.username || "?" }));
+  loadAdminPlanActivity().catch(error => console.error("Could not refresh the entry queue.", error));
+  loadAdminReminders().catch(error => console.error("Could not refresh the reminders.", error));
+}
+
+async function pollPaymentProofs() {
+  if (!isTrustGiftAdmin()) return;
+  const { data, error } = await supabaseClient.rpc("admin_recent_payment_proofs", { p_since: proofCursor });
+  if (error) {
+    console.error("Could not check for new payment proofs.", error);
+    return;
+  }
+  (data ?? []).forEach(handleNewPaymentProof);
+}
+
+async function startPaymentProofAlerts() {
+  if (proofAlertsStarted || !isTrustGiftAdmin()) return;
+  proofAlertsStarted = true;
+  // Baseline: proofs that already exist must never ring.
+  const { data, error } = await supabaseClient.rpc("admin_recent_payment_proofs", { p_since: null });
+  if (error) {
+    console.error("Could not read the existing payment proofs.", error);
+    proofCursor = new Date().toISOString();
+  } else {
+    (data ?? []).forEach(proof => {
+      seenProofIds.add(proof.activity_id);
+      if (!proofCursor || proof.created_at > proofCursor) proofCursor = proof.created_at;
+    });
+    proofCursor ??= new Date().toISOString();
+  }
+  supabaseClient
+    .channel("admin-payment-proofs")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "plan_activity_events" }, payload => {
+      if (payload.new?.event_type === "attachment_submitted") pollPaymentProofs();
+    })
+    .subscribe();
+  setInterval(pollPaymentProofs, PROOF_POLL_MS);
+}
+
+document.querySelector("#admin-sound-toggle")?.addEventListener("click", () => {
+  try { window.localStorage.setItem(ADMIN_SOUND_KEY, String(!isAdminSoundEnabled())); } catch { /* storage unavailable */ }
+  if (isAdminSoundEnabled()) getAdminAudioContext();
+  renderAdminSoundToggle();
+});
+
+document.querySelector("#admin-sound-test")?.addEventListener("click", () => {
+  playAdminChime();
+});
+
+renderAdminSoundToggle();
+document.addEventListener("trustgift-language-change", renderAdminSoundToggle);
 
 async function loadAdminReentries() {
   const list = document.querySelector("#admin-reentry-list");
@@ -3687,6 +3823,7 @@ async function loadAdminConsoleData() {
     loadAdminWallets().catch(error => console.error("Could not load the payment wallets.", error));
     loadAdminReentries().catch(error => console.error("Could not load the re-entry list.", error));
     loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
+    startPaymentProofAlerts().catch(error => console.error("Could not start the payment proof alerts.", error));
     await loadBoardsState();
     renderAdminCenterSummary();
     await loadSupportAccess();

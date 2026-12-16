@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
     <link rel="stylesheet" href="styles.css?v=41">
-    <link rel="stylesheet" href="admin.css?v=9">
+    <link rel="stylesheet" href="admin.css?v=10">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -30,6 +30,10 @@
           <button type="button" class="language" data-lang="ES">ES</button>
           <button type="button" class="language" data-lang="PT-BR">PT</button>
         </div>
+        <div class="admin-sound-controls" data-admin-only>
+          <button class="button button-small secondary-copy" type="button" id="admin-sound-toggle" aria-pressed="true">Sound alerts: On</button>
+          <button class="button button-small secondary-copy" type="button" id="admin-sound-test">Test sound</button>
+        </div>
         <span class="admin-header-user" id="admin-header-user" data-i18n-ignore></span>
         <a class="button button-small secondary-copy" href="index.html#dashboard">Back to User Area</a>
         <button class="button button-small" id="admin-sign-out" type="button">End admin session</button>
@@ -45,6 +49,7 @@
             <button class="admin-tab" id="admin-tab-overview" data-admin-only type="button" role="tab" aria-controls="admin-panel-overview" aria-selected="true" tabindex="0" data-admin-tab="overview">Overview &amp; Analytics</button>
             <button class="admin-tab" id="admin-tab-clients" data-admin-only type="button" role="tab" aria-controls="admin-panel-clients" aria-selected="false" tabindex="-1" data-admin-tab="clients">System Users</button>
             <button class="admin-tab" id="admin-tab-sponsorship" data-admin-only type="button" role="tab" aria-controls="admin-panel-sponsorship" aria-selected="false" tabindex="-1" data-admin-tab="sponsorship">Sponsorships</button>
+            <button class="admin-tab" id="admin-tab-signups" data-admin-only type="button" role="tab" aria-controls="admin-panel-signups" aria-selected="false" tabindex="-1" data-admin-tab="signups"><span>Signed up without proof</span> <span class="admin-tab-badge" id="signups-badge" data-i18n-ignore hidden>0</span></button>
             <button class="admin-tab" id="admin-tab-review" data-admin-only type="button" role="tab" aria-controls="admin-panel-review" aria-selected="false" tabindex="-1" data-admin-tab="review">Entry Reviews &amp; Proofs</button>
             <button class="admin-tab" id="admin-tab-centers" data-admin-only type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO Monitor</button>
             <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support Inbox</button>
@@ -194,10 +199,10 @@
             </section>
           </section>
 
-          <section data-admin-only class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0" hidden>
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-signups" role="tabpanel" aria-labelledby="admin-tab-signups" tabindex="0" hidden>
             <section class="surface-card admin-reminders" aria-labelledby="admin-reminders-title">
               <div class="profile-section-title">
-                <h2 id="admin-reminders-title">Payment proof reminders</h2>
+                <h2 id="admin-reminders-title">Signed up without payment proof</h2>
                 <p>Registered members who have not submitted a payment proof receive an in-app notification and an e-mail. Reminders stop as soon as they upload a proof or enter a board.</p>
               </div>
               <form id="admin-reminder-form" class="admin-reminder-form">
@@ -217,13 +222,20 @@
                 </div>
                 <button class="button" type="submit">Save reminder settings</button>
               </form>
+              <div class="admin-reminder-search">
+                <label for="reminder-search">Search by @username or e-mail</label>
+                <input id="reminder-search" type="search" placeholder="Search by @username or e-mail" autocomplete="off">
+              </div>
+              <p class="admin-reminder-counts" id="reminder-counts" role="status"></p>
               <div class="admin-reminder-actions">
-                <button class="button" type="button" id="reminder-send-all">Send now to eligible members</button>
+                <button class="button" type="button" id="reminder-send-all">Send to all eligible</button>
                 <button class="button secondary-copy" type="button" id="reminder-refresh">Refresh</button>
               </div>
               <p class="auth-status" id="reminder-status" role="status"></p>
               <div class="admin-reminder-list" id="admin-reminder-list"><p>Loading…</p></div>
             </section>
+          </section>
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0" hidden>
             <section class="surface-card admin-entry-review" aria-labelledby="admin-entry-review-title">
               <div class="admin-plan-chart-heading">
                 <h2 id="admin-entry-review-title">Review pending entry requests</h2>
@@ -518,8 +530,8 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=51"></script>
+    <script src="translations.js?v=52"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="admin.js?v=14"></script>
+    <script src="admin.js?v=15"></script>
   </body>
 </html>

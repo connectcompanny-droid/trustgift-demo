@@ -112,3 +112,13 @@ body.admin-ready .admin-connecting { display: none; }
   .admin-sponsor-row, .admin-sponsor-referral { grid-template-columns: 1fr 1fr; }
   .admin-sponsor-row .admin-sponsor-member, .admin-sponsor-referral .admin-sponsor-member { grid-column: 1 / -1; }
 }
+
+/* Signed-up-without-proof tab, badge and sound alert controls */
+.admin-tab-badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 7px; border-radius: 999px; color: #1b1203; background: #f5c451; font-size: 11px; font-weight: 800; text-align: center; }
+.admin-tab-badge[hidden] { display: none; }
+.admin-sound-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-sound-controls .button[aria-pressed="false"] { opacity: .65; }
+.admin-reminder-search { display: grid; gap: 6px; margin: 8px 0; font-size: 12px; font-weight: 700; }
+.admin-reminder-search input { height: 40px; padding: 0 12px; border: 1px solid #2a2b2f; border-radius: 10px; color: #eef0f3; background: #08090b; font-size: 13px; }
+.admin-reminder-counts { margin: 4px 0; color: #a8a2b6; font-size: 12.5px; }
+.admin-reminder-flag { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; color: #f5c451; background: #21172e; font-size: 11px; font-weight: 700; }
