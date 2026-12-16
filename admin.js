@@ -1772,7 +1772,7 @@ function activateAdminTab(tabName, moveFocus = false) {
   });
   currentAdminSection = tabName;
   window.history.replaceState(null, "", `#${tabName}`);
-  if (tabName === "sponsorship") loadAdminSponsorship();
+  if (tabName === "sponsorship") { loadAdminSponsorship(); loadAdminPayouts().catch(error => console.error("Could not load the payouts.", error)); }
   if (tabName === "centers") loadAdminReentries();
   if (tabName === "signups") loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
   if (moveFocus) selectedTab.focus();
@@ -3674,6 +3674,176 @@ document.querySelector("#admin-sound-test")?.addEventListener("click", () => {
 
 renderAdminSoundToggle();
 document.addEventListener("trustgift-language-change", renderAdminSoundToggle);
+
+// ---- Referral commission payouts (batches of 6) ----
+const PAYOUT_PROOF_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "application/pdf": "pdf" };
+const PAYOUT_PROOF_MAX_BYTES = 8 * 1024 * 1024;
+
+function payoutStatusLabel(status) {
+  if (status === "paid") return t("Paid");
+  if (status === "requested") return t("Pending");
+  return t("Eligible");
+}
+
+async function loadAdminPayouts() {
+  const list = document.querySelector("#admin-payouts-list");
+  if (!list || !isTrustGiftAdmin()) return;
+  const filter = document.querySelector("#admin-payouts-filter").value || null;
+  const { data, error } = await supabaseClient.rpc("admin_list_referral_payouts", { p_status: filter });
+  list.replaceChildren();
+  if (error) {
+    const failed = document.createElement("p");
+    failed.textContent = t("Could not load the payouts: {error}", { error: authErrorMessage(error) });
+    list.append(failed);
+    return;
+  }
+  if (!data.length) {
+    const empty = document.createElement("p");
+    empty.textContent = t("No commission payout in this list.");
+    list.append(empty);
+    return;
+  }
+  data.forEach(item => {
+    const row = document.createElement("article");
+    row.className = "admin-payout-row";
+    row.dataset.payoutId = item.id;
+    row.dataset.referrerId = item.referrer_id;
+
+    const who = document.createElement("div");
+    const name = document.createElement("strong");
+    name.dataset.i18nIgnore = "";
+    name.textContent = `@${item.username ?? "?"}${item.full_name ? ` · ${item.full_name}` : ""}`;
+    const ids = document.createElement("small");
+    ids.dataset.i18nIgnore = "";
+    ids.textContent = `${t("User ID")}: ${item.referrer_id}`;
+    const ref = document.createElement("small");
+    ref.dataset.i18nIgnore = "";
+    ref.textContent = `${item.transaction_ref} · ${t("Batch {number}", { number: item.batch_number })}`;
+    who.append(name, ids, ref);
+
+    const money = document.createElement("div");
+    const amount = document.createElement("strong");
+    amount.dataset.i18nIgnore = "";
+    amount.textContent = `$${Number(item.amount_usd).toFixed(2)}`;
+    const covered = document.createElement("small");
+    covered.textContent = `${item.referral_count} ${t("referrals")}`;
+    const badge = document.createElement("span");
+    badge.className = `referral-payout-badge ${item.status}`;
+    badge.textContent = payoutStatusLabel(item.status);
+    const when = document.createElement("small");
+    if (item.paid_at) when.textContent = `${t("Paid on")}: ${formatTimestamp(new Date(item.paid_at).getTime())}`;
+    else if (item.requested_at) when.textContent = `${t("Requested on")}: ${formatTimestamp(new Date(item.requested_at).getTime())}`;
+    money.append(amount, covered, badge, when);
+
+    const actions = document.createElement("div");
+    actions.className = "admin-payout-actions";
+    if (item.status === "requested") {
+      const fileLabel = document.createElement("label");
+      fileLabel.className = "admin-payout-file";
+      const fileText = document.createElement("span");
+      fileText.textContent = t("Attach a payment proof");
+      const file = document.createElement("input");
+      file.type = "file";
+      file.accept = "image/png,image/jpeg,image/webp,application/pdf";
+      file.dataset.payoutFile = item.id;
+      fileLabel.append(fileText, file);
+      const reference = document.createElement("input");
+      reference.type = "text";
+      reference.maxLength = 200;
+      reference.dataset.payoutReference = item.id;
+      reference.placeholder = t("Payment reference (optional)");
+      reference.setAttribute("aria-label", t("Payment reference (optional)"));
+      const pay = document.createElement("button");
+      pay.type = "button";
+      pay.className = "button";
+      pay.dataset.payoutPay = item.id;
+      pay.textContent = t("Payment made");
+      actions.append(fileLabel, reference, pay);
+    } else if (item.status === "eligible") {
+      const note = document.createElement("small");
+      note.textContent = t("Waiting for the member to request the payment.");
+      actions.append(note);
+    } else if (item.proof_storage_path) {
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "button secondary-copy";
+      view.dataset.payoutProof = item.proof_storage_path;
+      view.textContent = t("View proof");
+      actions.append(view);
+    }
+    row.append(who, money, actions);
+    list.append(row);
+  });
+}
+
+document.querySelector("#admin-payouts-filter")?.addEventListener("change", () => {
+  loadAdminPayouts().catch(error => console.error("Could not load the payouts.", error));
+});
+document.querySelector("#admin-payouts-refresh")?.addEventListener("click", () => {
+  loadAdminPayouts().catch(error => console.error("Could not load the payouts.", error));
+});
+
+document.querySelector("#admin-payouts-list")?.addEventListener("click", async event => {
+  const status = document.querySelector("#admin-payouts-status");
+  const proofButton = event.target.closest("[data-payout-proof]");
+  if (proofButton) {
+    const tab = window.open("", "_blank");
+    proofButton.disabled = true;
+    try {
+      const { data, error } = await supabaseClient.storage
+        .from("referral-payout-proofs").createSignedUrl(proofButton.dataset.payoutProof, 120);
+      if (error) throw error;
+      if (tab) { tab.opener = null; tab.location.href = data.signedUrl; }
+    } catch (error) {
+      tab?.close();
+      console.error("Could not open the payment proof.", error);
+      status.textContent = t("Could not open the payment proof.");
+    } finally {
+      proofButton.disabled = false;
+    }
+    return;
+  }
+
+  const payButton = event.target.closest("[data-payout-pay]");
+  if (!payButton) return;
+  const row = payButton.closest("[data-payout-id]");
+  const file = row.querySelector("[data-payout-file]")?.files?.[0] ?? null;
+  const reference = row.querySelector("[data-payout-reference]")?.value.trim() || null;
+  if (file) {
+    if (!PAYOUT_PROOF_TYPES[file.type]) { status.textContent = t("The proof must be a PNG, JPG, WEBP image or a PDF."); return; }
+    if (file.size > PAYOUT_PROOF_MAX_BYTES) { status.textContent = t("The proof file is too large (8 MB maximum)."); return; }
+  }
+  if (!window.confirm(t("Confirm that this commission has been paid? This cannot be undone."))) return;
+
+  payButton.disabled = true;
+  status.textContent = t("Working…");
+  let uploadedPath = null;
+  try {
+    if (file) {
+      uploadedPath = `${row.dataset.referrerId}/${row.dataset.payoutId}-${Date.now()}.${PAYOUT_PROOF_TYPES[file.type]}`;
+      const { error: uploadError } = await supabaseClient.storage
+        .from("referral-payout-proofs").upload(uploadedPath, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+    }
+    const { error } = await supabaseClient.rpc("admin_mark_referral_payout_paid", {
+      p_payout_id: row.dataset.payoutId,
+      p_proof_storage_path: uploadedPath,
+      p_proof_file_name: file?.name ?? null,
+      p_proof_mime_type: file?.type ?? null,
+      p_transaction_ref: reference
+    });
+    if (error) throw error;
+    status.textContent = t("Payment recorded. The member was notified.");
+    await loadAdminPayouts();
+    loadAdminAuditLog().catch(auditError => console.error("Could not refresh the action log.", auditError));
+  } catch (error) {
+    // The payment failed after the upload: drop the unattached file (policy allows it).
+    if (uploadedPath) supabaseClient.storage.from("referral-payout-proofs").remove([uploadedPath]).catch(() => {});
+    console.error("Could not record the payment.", error);
+    status.textContent = t("Could not record the payment: {error}", { error: authErrorMessage(error) });
+    payButton.disabled = false;
+  }
+});
 
 async function loadAdminReentries() {
   const list = document.querySelector("#admin-reentry-list");

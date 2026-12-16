@@ -1938,6 +1938,8 @@ function setSignedOutView() {
   renderReferralNetwork();
   referralCommissions = null;
   renderReferralCommissions();
+  referralPayouts = null;
+  renderReferralPayouts();
   memberNotifications = [];
   renderMemberNotifications();
   document.querySelector("#referrals-code").textContent = "—";
@@ -2010,6 +2012,7 @@ async function loadProfile(user) {
   referralProgressCache = referralProgress ?? [];
   renderReferralNetwork();
   loadReferralCommissions();
+  loadReferralPayouts();
   loadCryptoWallets();
   loadMemberNotifications();
   saveMemberLanguage();
@@ -2386,8 +2389,9 @@ function renderMemberNotifications() {
     const go = document.createElement("button");
     go.type = "button";
     go.className = "button";
-    go.dataset.notificationAction = "upload";
-    go.textContent = t("Upload my payment proof");
+    const isPayout = notification.type === "referral_payout_paid";
+    go.dataset.notificationAction = isPayout ? "payments" : "upload";
+    go.textContent = isPayout ? t("View my payment") : t("Upload my payment proof");
     const read = document.createElement("button");
     read.type = "button";
     read.className = "button secondary-copy";
@@ -2423,6 +2427,10 @@ document.querySelector("#member-notifications")?.addEventListener("click", async
   const button = event.target.closest("[data-notification-action]");
   if (!button) return;
   const card = button.closest("[data-notification-id]");
+  if (button.dataset.notificationAction === "payments") {
+    (document.querySelector("#referral-payments") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   if (button.dataset.notificationAction === "upload") {
     (document.querySelector("#levels-grid") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -2508,6 +2516,142 @@ function renderReferralCommissions() {
       item.commission_amount),
     "No commission has been credited yet.");
 }
+
+// ---- Referral payments (batches of 6 referrals) ----
+let referralPayouts = null;
+
+async function loadReferralPayouts() {
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_referral_payouts");
+    if (error) throw error;
+    referralPayouts = data;
+  } catch (error) {
+    console.warn("Could not load referral payments.", error);
+    referralPayouts = { error: true };
+  }
+  renderReferralPayouts();
+}
+
+function payoutStatusMeta(status) {
+  if (status === "paid") return { label: t("Paid"), cssClass: "paid" };
+  if (status === "requested") return { label: t("Pending"), cssClass: "requested" };
+  return { label: t("Eligible"), cssClass: "eligible" };
+}
+
+function renderReferralPayouts() {
+  const list = document.querySelector("#referral-payments-list");
+  const progress = document.querySelector("#referral-payments-progress");
+  if (!list || !progress) return;
+  list.replaceChildren();
+  const data = referralPayouts && !referralPayouts.error ? referralPayouts : null;
+  if (!data) {
+    progress.textContent = referralPayouts?.error ? t("Could not load your referral payments. Try again later.") : "";
+    return;
+  }
+  const toward = Number(data.referrals_toward_next_batch ?? 0);
+  progress.textContent = t("Referrals toward your next payment: {count}/6", { count: toward });
+  if (!data.payouts.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-copy";
+    empty.textContent = t("No payment yet. A payment becomes available for every 6 referrals confirmed on the $15 board.");
+    list.append(empty);
+    return;
+  }
+  data.payouts.forEach(item => {
+    const meta = payoutStatusMeta(item.status);
+    const card = document.createElement("article");
+    card.className = "referral-payout-card";
+    const head = document.createElement("div");
+    head.className = "referral-payout-head";
+    const amount = document.createElement("strong");
+    amount.dataset.i18nIgnore = "";
+    amount.textContent = formatCommission(item.amount_usd);
+    const badge = document.createElement("span");
+    badge.className = `referral-payout-badge ${meta.cssClass}`;
+    badge.textContent = meta.label;
+    head.append(amount, badge);
+    const details = document.createElement("small");
+    details.dataset.i18nIgnore = "";
+    details.textContent = `${item.transaction_ref} · ${t("Batch {number}", { number: item.batch_number })} · ${item.referral_count} ${t("referrals")}`;
+    card.append(head, details);
+    if (item.paid_at) {
+      const paid = document.createElement("small");
+      paid.textContent = `${t("Paid on")}: ${formatTimestamp(new Date(item.paid_at).getTime())}`;
+      card.append(paid);
+    } else if (item.requested_at) {
+      const requested = document.createElement("small");
+      requested.textContent = `${t("Requested on")}: ${formatTimestamp(new Date(item.requested_at).getTime())}`;
+      card.append(requested);
+    }
+    if (item.status === "eligible") {
+      const request = document.createElement("button");
+      request.type = "button";
+      request.className = "button";
+      request.dataset.payoutRequest = item.id;
+      request.textContent = t("Request my payment");
+      card.append(request);
+    }
+    if (item.status === "paid" && item.proof_storage_path) {
+      const actions = document.createElement("div");
+      actions.className = "referral-payout-actions";
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "button secondary-copy";
+      view.dataset.payoutProof = item.proof_storage_path;
+      view.dataset.payoutProofName = item.proof_file_name || "payment-proof";
+      view.dataset.payoutProofMode = "view";
+      view.textContent = t("View proof");
+      const download = view.cloneNode(true);
+      download.dataset.payoutProofMode = "download";
+      download.textContent = t("Download proof");
+      actions.append(view, download);
+      card.append(actions);
+    }
+    list.append(card);
+  });
+}
+
+document.querySelector("#referral-payments")?.addEventListener("click", async event => {
+  const requestButton = event.target.closest("[data-payout-request]");
+  if (requestButton) {
+    requestButton.disabled = true;
+    try {
+      const { error } = await supabaseClient.rpc("request_referral_commission_payout", { p_payout_id: requestButton.dataset.payoutRequest });
+      if (error) throw error;
+      showToast(t("Payment requested. An administrator will process it."));
+      await loadReferralPayouts();
+    } catch (error) {
+      console.error("Could not request the payment.", error);
+      showToast(t("Could not request the payment: {message}", { message: error.message ?? "" }));
+      requestButton.disabled = false;
+    }
+    return;
+  }
+  const proofButton = event.target.closest("[data-payout-proof]");
+  if (!proofButton) return;
+  // Open the tab synchronously so the popup blocker allows it, then point it at the signed URL.
+  const viewing = proofButton.dataset.payoutProofMode === "view";
+  const tab = viewing ? window.open("", "_blank") : null;
+  proofButton.disabled = true;
+  try {
+    const { data, error } = await supabaseClient.storage
+      .from("referral-payout-proofs")
+      .createSignedUrl(proofButton.dataset.payoutProof, 120, viewing ? undefined : { download: proofButton.dataset.payoutProofName });
+    if (error) throw error;
+    if (viewing && tab) {
+      tab.opener = null;
+      tab.location.href = data.signedUrl;
+    } else if (!viewing) {
+      window.location.href = data.signedUrl;
+    }
+  } catch (error) {
+    tab?.close();
+    console.error("Could not open the payment proof.", error);
+    showToast(t("Could not open the payment proof."));
+  } finally {
+    proofButton.disabled = false;
+  }
+});
 
 function renderReferralNetwork() {
   const list = document.querySelector("#referral-list");

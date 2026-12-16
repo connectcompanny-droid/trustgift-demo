@@ -1195,3 +1195,16 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 
 .proof-link-button { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 0; border: 0; color: #dec67b; background: none; font: inherit; font-size: 13px; text-decoration: underline; text-align: left; cursor: pointer; }
 .proof-link-button:disabled { opacity: .6; cursor: progress; }
+
+/* Referral payments (batches of 6) */
+.referral-payments-list { display: grid; gap: 10px; }
+.referral-payout-card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; }
+.referral-payout-card small { color: #a8a2b6; overflow-wrap: anywhere; }
+.referral-payout-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.referral-payout-head strong { font-size: 18px; }
+.referral-payout-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.referral-payout-card .button { justify-self: start; min-height: 42px; }
+.referral-payout-badge { display: inline-block; justify-self: start; padding: 3px 10px; border: 1px solid #3b3748; border-radius: 999px; color: #d9d4e4; background: #1a1823; font-size: 11px; font-weight: 800; }
+.referral-payout-badge.paid { border-color: #455b17; color: #a9df00; background: #101609; }
+.referral-payout-badge.requested { border-color: #8a6a1c; color: #f5c451; background: #211a08; }
+.referral-payout-badge.eligible { border-color: #3d5f8f; color: #9cc4f5; background: #0d1522; }

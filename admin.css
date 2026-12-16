@@ -135,3 +135,17 @@ body.admin-ready .admin-connecting { display: none; }
   .admin-sidebar .admin-tab { min-height: 48px; font-size: 14px; }
   .admin-shell { padding: 10px; gap: 12px; }
 }
+
+/* Referral commission payouts */
+.admin-payouts-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 8px 0; }
+.admin-payouts-toolbar label { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.admin-payouts-toolbar select { height: 40px; padding: 0 10px; border: 1px solid #2a2b2f; border-radius: 10px; color: #eef0f3; background: #08090b; font-size: 13px; }
+.admin-payouts-list { display: grid; gap: 8px; margin: 10px 0; }
+.admin-payout-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px 14px; align-items: start; padding: 12px; border: 1px solid #2a2635; border-radius: 12px; background: #101018; font-size: 12.5px; }
+.admin-payout-row small { display: block; color: #a8a2b6; overflow-wrap: anywhere; }
+.admin-payout-row > div { display: grid; gap: 4px; min-width: 0; }
+.admin-payout-actions { display: grid; gap: 8px; }
+.admin-payout-actions input[type="text"] { height: 38px; padding: 0 10px; border: 1px solid #2a2b2f; border-radius: 10px; color: #eef0f3; background: #08090b; font-size: 12.5px; }
+.admin-payout-file { display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
+.admin-payout-file input { max-width: 100%; font-size: 12px; }
+@media (max-width: 760px) { .admin-payout-row { grid-template-columns: 1fr; } .admin-payout-actions .button { min-height: 44px; } }

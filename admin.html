@@ -11,8 +11,8 @@
     <link rel="icon" href="icon-192.png?v=2" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
-    <link rel="stylesheet" href="styles.css?v=41">
-    <link rel="stylesheet" href="admin.css?v=13">
+    <link rel="stylesheet" href="styles.css?v=42">
+    <link rel="stylesheet" href="admin.css?v=14">
   </head>
   <body class="admin-page">
     <header class="admin-header">
@@ -164,6 +164,25 @@
           </section>
 
           <section data-admin-only class="admin-tab-panel" id="admin-panel-sponsorship" role="tabpanel" aria-labelledby="admin-tab-sponsorship" tabindex="0" hidden>
+            <section class="surface-card admin-payouts" aria-labelledby="admin-payouts-title">
+              <div class="profile-section-title">
+                <h2 id="admin-payouts-title">Referral commission payouts</h2>
+                <p>Every 6 referrals confirmed on the $15 board create one payable commission. Pay the member outside the platform, attach the proof, then confirm.</p>
+              </div>
+              <div class="admin-payouts-toolbar">
+                <label for="admin-payouts-filter">Status
+                  <select id="admin-payouts-filter">
+                    <option value="requested">Pending</option>
+                    <option value="eligible">Eligible</option>
+                    <option value="paid">Paid</option>
+                    <option value="">All</option>
+                  </select>
+                </label>
+                <button class="button secondary-copy" type="button" id="admin-payouts-refresh">Refresh</button>
+              </div>
+              <p class="auth-status" id="admin-payouts-status" role="status" aria-live="polite"></p>
+              <div class="admin-payouts-list" id="admin-payouts-list"><p>Loading…</p></div>
+            </section>
             <section class="surface-card admin-sponsorship-card" aria-labelledby="admin-sponsorship-title">
               <div class="profile-section-title">
                 <h2 id="admin-sponsorship-title">Sponsorships &amp; referrals</h2>
@@ -508,8 +527,8 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=56"></script>
+    <script src="translations.js?v=57"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="admin.js?v=20"></script>
+    <script src="admin.js?v=21"></script>
   </body>
 </html>
