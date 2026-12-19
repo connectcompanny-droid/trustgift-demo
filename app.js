@@ -1942,6 +1942,7 @@ function setSignedOutView() {
   renderReferralPayouts();
   memberNotifications = [];
   renderMemberNotifications();
+  stopMemberNotificationsLive();
   document.querySelector("#referrals-code").textContent = "—";
   document.querySelector("#referrals-paid").textContent = "0";
   document.querySelector("#referrals-awaiting-payment").textContent = "0";
@@ -2244,6 +2245,7 @@ async function initializeSupabase() {
       }, 0);
     });
     supabaseReady = true;
+    startSignupFeed();
   } catch (error) {
     console.error("Could not initialize Supabase.", error);
     setAuthStatus("signup-status", t(CONNECTION_ERROR));
@@ -2390,8 +2392,9 @@ function renderMemberNotifications() {
     go.type = "button";
     go.className = "button";
     const isPayout = notification.type === "referral_payout_paid";
+    const isApproved = notification.type === "entry_approved";
     go.dataset.notificationAction = isPayout ? "payments" : "upload";
-    go.textContent = isPayout ? t("View my payment") : t("Upload my payment proof");
+    go.textContent = isPayout ? t("View my payment") : isApproved ? t("View my boards") : t("Upload my payment proof");
     const read = document.createElement("button");
     read.type = "button";
     read.className = "button secondary-copy";
@@ -2414,6 +2417,153 @@ async function loadMemberNotifications() {
     memberNotifications = [];
   }
   renderMemberNotifications();
+  loadBell();
+  startMemberNotificationsLive();
+}
+
+// Notification bell: the member's recent notifications (read and unread) with an unread badge.
+let bellItems = [];
+let memberNotificationsChannel = null;
+let memberNotificationsPoll = null;
+let knownNotificationIds = null;
+
+function renderBell() {
+  const unread = bellItems.filter(item => !item.is_read).length;
+  const badge = document.querySelector("#bell-badge");
+  if (!badge) return;
+  badge.hidden = unread === 0;
+  badge.textContent = unread > 9 ? "9+" : String(unread);
+  const list = document.querySelector("#bell-list");
+  list.replaceChildren();
+  if (!bellItems.length) {
+    const empty = document.createElement("li");
+    empty.className = "bell-empty";
+    empty.textContent = t("No notifications yet.");
+    list.append(empty);
+    return;
+  }
+  bellItems.forEach(item => {
+    const row = document.createElement("li");
+    row.className = `bell-item${item.is_read ? "" : " unread"}`;
+    row.dataset.bellId = item.id;
+    const title = document.createElement("strong");
+    title.textContent = t(item.title);
+    const text = document.createElement("p");
+    text.textContent = t(item.body);
+    const when = document.createElement("small");
+    when.textContent = formatTimestamp(new Date(item.created_at).getTime());
+    row.append(title, text, when);
+    list.append(row);
+  });
+}
+
+async function loadBell() {
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_notifications");
+    if (error) throw error;
+    bellItems = data ?? [];
+    // Pop-up for notifications that arrived while the page was open (not for the first load).
+    if (knownNotificationIds) {
+      bellItems.filter(item => !item.is_read && !knownNotificationIds.has(item.id))
+        .forEach(item => showToast(`🔔 ${t(item.title)}`));
+    }
+    knownNotificationIds = new Set(bellItems.map(item => item.id));
+  } catch (error) {
+    console.error("Could not load the notification bell.", error);
+    bellItems = [];
+  }
+  renderBell();
+}
+
+function stopMemberNotificationsLive() {
+  if (memberNotificationsChannel) supabaseClient?.removeChannel(memberNotificationsChannel);
+  memberNotificationsChannel = null;
+  clearInterval(memberNotificationsPoll);
+  memberNotificationsPoll = null;
+  knownNotificationIds = null;
+  bellItems = [];
+  renderBell();
+}
+
+function startMemberNotificationsLive() {
+  if (memberNotificationsPoll || !currentUser || !supabaseClient) return;
+  const refresh = () => { loadMemberNotifications(); };
+  try {
+    memberNotificationsChannel = supabaseClient
+      .channel(`member-notifications-${currentUser.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "member_notifications", filter: `user_id=eq.${currentUser.id}` }, refresh)
+      .subscribe();
+  } catch (error) {
+    console.warn("Realtime notifications unavailable; polling instead.", error);
+  }
+  memberNotificationsPoll = setInterval(refresh, 60000);
+}
+
+const bellToggle = document.querySelector("#bell-toggle");
+const bellPanel = document.querySelector("#bell-panel");
+bellToggle?.addEventListener("click", () => {
+  bellPanel.hidden = !bellPanel.hidden;
+  bellToggle.setAttribute("aria-expanded", String(!bellPanel.hidden));
+});
+document.addEventListener("click", event => {
+  if (bellPanel && !bellPanel.hidden && !event.target.closest("#notification-bell")) {
+    bellPanel.hidden = true;
+    bellToggle.setAttribute("aria-expanded", "false");
+  }
+});
+document.querySelector("#bell-list")?.addEventListener("click", async event => {
+  const row = event.target.closest("[data-bell-id]");
+  const item = row && bellItems.find(entry => entry.id === row.dataset.bellId);
+  if (!item || item.is_read) return;
+  item.is_read = true;
+  renderBell();
+  const { error } = await supabaseClient.rpc("mark_my_notification_read", { p_notification_id: item.id });
+  if (error) console.error("Could not mark the notification as read.", error);
+  memberNotifications = memberNotifications.filter(entry => entry.id !== item.id);
+  renderMemberNotifications();
+});
+document.querySelector("#bell-mark-all")?.addEventListener("click", async () => {
+  bellItems.forEach(item => { item.is_read = true; });
+  renderBell();
+  const { error } = await supabaseClient.rpc("mark_all_my_notifications_read");
+  if (error) console.error("Could not mark all notifications as read.", error);
+  memberNotifications = [];
+  renderMemberNotifications();
+});
+
+// Quick pop-up each time someone signs up (only a masked username and the country are published).
+const signupPopupQueue = [];
+let signupPopupBusy = false;
+let signupFeedChannel = null;
+
+function showNextSignupPopup() {
+  const popup = document.querySelector("#signup-popup");
+  if (signupPopupBusy || !signupPopupQueue.length || !popup) return;
+  signupPopupBusy = true;
+  const item = signupPopupQueue.shift();
+  popup.textContent = item.country
+    ? t("{user} from {country} just joined TrustGift", { user: item.masked_username, country: item.country })
+    : t("{user} just joined TrustGift", { user: item.masked_username });
+  popup.classList.add("show");
+  setTimeout(() => {
+    popup.classList.remove("show");
+    setTimeout(() => { signupPopupBusy = false; showNextSignupPopup(); }, 400);
+  }, 4000);
+}
+
+function startSignupFeed() {
+  if (signupFeedChannel || !supabaseClient) return;
+  try {
+    signupFeedChannel = supabaseClient
+      .channel("signup-feed")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "signup_announcements" }, payload => {
+        if (signupPopupQueue.length < 3) signupPopupQueue.push(payload.new);
+        showNextSignupPopup();
+      })
+      .subscribe();
+  } catch (error) {
+    console.warn("Signup feed unavailable.", error);
+  }
 }
 
 function saveMemberLanguage() {

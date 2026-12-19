@@ -18,7 +18,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <link rel="stylesheet" href="styles.css?v=43">
+    <link rel="stylesheet" href="styles.css?v=44">
   </head>
   <body>
     <header class="site-header">
@@ -57,6 +57,13 @@
         <div class="member-account dashboard-only">
           <strong data-i18n-ignore>@Guerson</strong>
           <small>1A612B34</small>
+        </div>
+        <div class="notification-bell dashboard-only" id="notification-bell">
+          <button class="icon-button" id="bell-toggle" type="button" aria-label="Notifications" aria-expanded="false" aria-haspopup="true">&#128276;<span class="bell-badge" id="bell-badge" hidden>0</span></button>
+          <div class="bell-panel" id="bell-panel" role="region" aria-label="Notifications" hidden>
+            <div class="bell-panel-head"><strong>Notifications</strong><button type="button" class="bell-mark-all" id="bell-mark-all">Mark all as read</button></div>
+            <ul class="bell-list" id="bell-list"></ul>
+          </div>
         </div>
         <button class="icon-button dashboard-only" id="sign-out" type="button" aria-label="Sign out">↪</button>
         <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
@@ -552,11 +559,12 @@
     </footer>
     <button class="back-to-top" type="button" aria-label="Back to top">↑</button>
     <div class="toast" role="status" aria-live="polite"></div>
+    <div class="signup-popup" id="signup-popup" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=57"></script>
+    <script src="translations.js?v=58"></script>
     <script src="countries.js?v=2"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="app.js?v=61"></script>
+    <script src="app.js?v=62"></script>
     <script src="pwa-install.js?v=2"></script>
   </body>
 </html>

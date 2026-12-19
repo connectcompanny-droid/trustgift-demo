@@ -1216,3 +1216,18 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 #install-banner strong { display: block; margin-bottom: 2px; }
 #install-banner .install-yes { min-height: 38px; padding: 0 16px; color: #111; background: var(--lime); border-color: var(--lime); }
 #install-banner .install-close { border: 0; background: none; color: #9baac0; font-size: 22px; line-height: 1; cursor: pointer; }
+
+.notification-bell { position: relative; }
+.bell-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; color: #fff; background: #d6303a; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.bell-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 70; width: min(340px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; color: #eef0f3; background: #131416; border: 1px solid #2b2d31; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+.bell-panel[hidden] { display: none; }
+.bell-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #2b2d31; }
+.bell-mark-all { border: 0; background: none; color: var(--lime); font-size: 12px; cursor: pointer; }
+.bell-list { list-style: none; margin: 0; padding: 0; }
+.bell-item { padding: 12px 14px; border-bottom: 1px solid #202226; cursor: pointer; }
+.bell-item.unread { background: #101609; border-left: 3px solid var(--lime); }
+.bell-item p { margin: 4px 0; color: #b4bcc9; font-size: 12px; line-height: 1.45; }
+.bell-item small, .bell-empty { color: #7d8492; font-size: 11px; }
+.bell-empty { padding: 18px 14px; text-align: center; list-style: none; }
+.signup-popup { position: fixed; top: 76px; right: 12px; z-index: 80; max-width: min(320px, calc(100vw - 24px)); padding: 10px 14px; color: #111; background: var(--lime); border-radius: 12px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.45); opacity: 0; transform: translateY(-12px); pointer-events: none; transition: opacity .3s, transform .3s; }
+.signup-popup.show { opacity: 1; transform: none; }
