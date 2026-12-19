@@ -2,7 +2,8 @@
   "name": "TrustGift",
   "short_name": "TrustGift",
   "start_url": "./",
-  "display": "browser",
+  "scope": "./",
+  "display": "standalone",
   "background_color": "#050607",
   "theme_color": "#050607",
   "icons": [

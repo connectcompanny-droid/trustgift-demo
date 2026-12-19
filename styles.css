@@ -1210,3 +1210,9 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 .referral-payout-badge.paid { border-color: #455b17; color: #a9df00; background: #101609; }
 .referral-payout-badge.requested { border-color: #8a6a1c; color: #f5c451; background: #211a08; }
 .referral-payout-badge.eligible { border-color: #3d5f8f; color: #9cc4f5; background: #0d1522; }
+
+#install-banner { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: 460px; margin: 0 auto; padding: 12px 14px; color: #eef0f3; background: #1b1c1f; border: 1px solid var(--lime); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+#install-banner p { flex: 1; margin: 0; font-size: 13px; line-height: 1.4; }
+#install-banner strong { display: block; margin-bottom: 2px; }
+#install-banner .install-yes { min-height: 38px; padding: 0 16px; color: #111; background: var(--lime); border-color: var(--lime); }
+#install-banner .install-close { border: 0; background: none; color: #9baac0; font-size: 22px; line-height: 1; cursor: pointer; }
