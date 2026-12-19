@@ -32,7 +32,29 @@ type Recipient = {
 
 // Extra origins (comma separated) can be added with: supabase secrets set EXTRA_ALLOWED_ORIGINS=https://a.com,https://b.com
 const extraOrigins = (Deno.env.get("EXTRA_ALLOWED_ORIGINS") ?? "").split(",").map(item => item.trim()).filter(Boolean);
-const isLocalOrigin = (origin: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+// Local development origins are refused in production unless explicitly enabled:
+//   supabase secrets set ALLOW_LOCALHOST_ORIGIN=true
+const allowLocalhost = Deno.env.get("ALLOW_LOCALHOST_ORIGIN") === "true";
+const isLocalOrigin = (origin: string) => allowLocalhost && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+// Constant-time comparison of two secrets (hashes first so the lengths always match).
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b))
+  ]);
+  const x = new Uint8Array(ha);
+  const y = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < x.length; i += 1) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+// E-mail spam guards (per member and per administrator), measured on payment_reminder_logs.
+const MEMBER_COOLDOWN_MINUTES = 10;
+const ADMIN_WINDOW_MINUTES = 10;
+const ADMIN_MAX_PER_WINDOW = 200;
 
 function originAllowed(origin: string | null) {
   return origin !== null && (allowedOrigins.includes(origin) || extraOrigins.includes(origin) || isLocalOrigin(origin));
@@ -142,6 +164,8 @@ Deno.serve(async request => {
     return new Response(null, { status: 204, headers: corsHeaders(origin, request.headers.get("Access-Control-Request-Headers")) });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, origin);
+  // Browsers always send Origin; a disallowed one is refused outright (server-to-server calls have none).
+  if (origin !== null && !originAllowed(origin)) return json({ error: "Origin not allowed" }, 403, origin);
 
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -164,7 +188,7 @@ Deno.serve(async request => {
   const presentedSecret = request.headers.get("x-cron-secret");
   if (presentedSecret !== null) {
     // Scheduler.
-    if (!cronSecret || presentedSecret !== cronSecret) return json({ error: "Forbidden" }, 403, origin);
+    if (!cronSecret || !(await safeEqual(presentedSecret, cronSecret))) return json({ error: "Forbidden" }, 403, origin);
     mode = "auto";
     const { data, error } = await service.rpc("queue_payment_proof_reminders", {
       p_user_id: null, p_trigger_mode: "auto", p_triggered_by: null
@@ -193,6 +217,26 @@ Deno.serve(async request => {
         return json({ error: "Invalid user" }, 400, origin);
       }
       targetUser = payload.user_id;
+    }
+    // Rate limiting against e-mail spam.
+    const since = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const { count: adminRecent } = await service
+      .from("payment_reminder_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("triggered_by", userData.user.id)
+      .gte("created_at", since(ADMIN_WINDOW_MINUTES));
+    if ((adminRecent ?? 0) >= ADMIN_MAX_PER_WINDOW) {
+      return json({ error: "Too many reminders were sent recently. Try again in a few minutes." }, 429, origin);
+    }
+    if (targetUser) {
+      const { count: memberRecent } = await service
+        .from("payment_reminder_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", targetUser)
+        .gte("created_at", since(MEMBER_COOLDOWN_MINUTES));
+      if ((memberRecent ?? 0) > 0) {
+        return json({ error: `This member was reminded less than ${MEMBER_COOLDOWN_MINUTES} minutes ago.` }, 429, origin);
+      }
     }
     const { data, error } = await userClient.rpc("admin_queue_payment_proof_reminders", {
       p_user_id: targetUser, p_trigger_mode: "manual"

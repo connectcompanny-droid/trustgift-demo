@@ -1,0 +1,10 @@
+# Security headers for hosts that support a _headers file (Netlify, Cloudflare Pages).
+# GitHub Pages ignores this file: there, the <meta> CSP in index.html/admin.html is the only active layer.
+# To get frame-ancestors / X-Frame-Options on GitHub Pages, put Cloudflare (free) in front of the domain and apply these as Transform Rules.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://brtjkonjrxtupgkshgij.supabase.co wss://brtjkonjrxtupgkshgij.supabase.co https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

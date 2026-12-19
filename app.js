@@ -448,7 +448,7 @@ function renderBoardHistory(table) {
         next: event.nextCenter || t("Unassigned")
       });
     }
-    return `<li><time>${formatTimestamp(event.timestamp)}</time><span>${message}</span></li>`;
+    return `<li><time>${formatTimestamp(event.timestamp)}</time><span>${escapeHtml(message)}</span></li>`;
   }).join("")}</ol>`;
 }
 
@@ -774,8 +774,8 @@ function renderParallelCentersOverview(table) {
             <strong>CENTER ${center.centerNumber}</strong>
             <span class="center-status-pill ${center.sequenceState === "filling" ? "filling" : "waiting_turn"}">${center.sequenceState === "filling" ? t("Filling now") : t("Waiting turn")}</span>
           </div>
-          <div class="parallel-center-beneficiary" data-i18n-ignore>${center.centerUser || t("Awaiting assignment")}</div>
-          <small class="parallel-center-id" data-i18n-ignore>${center.centerId}</small>
+          <div class="parallel-center-beneficiary" data-i18n-ignore>${escapeHtml(center.centerUser || t("Awaiting assignment"))}</div>
+          <small class="parallel-center-id" data-i18n-ignore>${escapeHtml(center.centerId)}</small>
           <div class="center-progress-bars">${barSegments}</div>
           <div class="parallel-center-meta">
             <span>${t("Cycle {number}", { number: center.cycleNumber })} · ${center.cycleStatus === "awaiting_beneficiary" ? t("Awaiting beneficiary") : t("Cycle open")}</span>
@@ -879,8 +879,8 @@ function renderTablesNow() {
     ).join("");
     const status = unlocked
       ? `<div class="line-info demo-progress" role="status">
-          <div><span>${t("Current center")}</span><strong data-i18n-ignore>${table.centerUser || t("Awaiting assignment")}</strong></div>
-          <div><span>${t("Beneficiary ID")}</span><strong data-i18n-ignore>${table.centerId || t("Unassigned")}</strong></div>
+          <div><span>${t("Current center")}</span><strong data-i18n-ignore>${escapeHtml(table.centerUser || t("Awaiting assignment"))}</strong></div>
+          <div><span>${t("Beneficiary ID")}</span><strong data-i18n-ignore>${escapeHtml(table.centerId || t("Unassigned"))}</strong></div>
           ${centerSummaryRows}
           ${table.member?.queueNumber !== null && table.member?.queueNumber !== undefined ? `<div title="${t("Your live position in the active line. It moves up when members ahead of you complete their cycle.")}"><span>${t("Current Queue Position")}</span><strong>#${table.member.queueNumber}</strong></div>
           <div><span>${t("Current Status")}</span><strong>${fifoStatusMeta({ roleStatus: table.member.status, queueNumber: table.member.queueNumber }).label}</strong></div>
@@ -892,7 +892,7 @@ function renderTablesNow() {
       : `<div class="line-info"><p>${t("Waiting for the previous table to unlock this one.")}</p></div>`;
     return `<article class="level-card ${unlocked ? "active-level" : "locked"}">
       <div class="level-meta">
-        <span class="level-label">✧&nbsp; ${level.name}</span>
+        <span class="level-label">✧&nbsp; ${escapeHtml(level.name)}</span>
         ${unlocked ? "" : `<span class="locked-label">♙&nbsp; ${t("LOCKED")}</span>`}
       </div>
       <p class="offer-label">${t("ENTRY VALUE")}</p>
@@ -1567,7 +1567,7 @@ function renderBoard(index) {
       </div>
       <div class="demo-place-status">
         <span class="position-status-tag ${statusMeta.cssClass}">${statusMeta.label}</span>
-        <strong>${participant ? `<span data-i18n-ignore>@${participant}</span>` : ""}</strong>
+        <strong>${participant ? `<span data-i18n-ignore>@${escapeHtml(participant)}</span>` : ""}</strong>
       </div>
     </li>`;
   }).join("");
@@ -1590,7 +1590,7 @@ function renderBoard(index) {
   grid.innerHTML = `<article class="level-card active-level demo-board-card">
     <div class="demo-board-heading">
       <div>
-        <span class="level-label">✧&nbsp; ${level.name}</span>
+        <span class="level-label">✧&nbsp; ${escapeHtml(level.name)}</span>
         <h3>CENTER ${activeCenter.centerNumber} · ${t("10 positions")} &amp; FIFO</h3>
       </div>
       <button class="button demo-back-button" type="button" data-back-demo-tables>←&nbsp; ${t("Back to tables")}</button>
@@ -1599,8 +1599,8 @@ function renderBoard(index) {
     ${renderParallelCentersOverview(table)}
     <section class="demo-beneficiary" aria-label="${t("BENEFICIARY AT THE CENTER")}">
       <span>${t("BENEFICIARY AT THE CENTER")} · CENTER ${activeCenter.centerNumber}</span>
-      <strong data-i18n-ignore>${centerBeneficiary}</strong>
-      <small class="beneficiary-unique-id" data-i18n-ignore>${t("Unique ID")}: ${centerBeneficiaryId}</small>
+      <strong data-i18n-ignore>${escapeHtml(centerBeneficiary)}</strong>
+      <small class="beneficiary-unique-id" data-i18n-ignore>${t("Unique ID")}: ${escapeHtml(centerBeneficiaryId)}</small>
       <p>${t("Gifts received")}: <strong>${giftsReceivedCount}</strong></p>
     </section>
     <div class="demo-board-summary" role="status">
@@ -1798,6 +1798,8 @@ let toastTimer;
 let authRedirectUrl = "";
 let referralsCache = [];
 let selectedSupportThreadId = null;
+let tierAvailability = null;
+let spotlightShakenFor = null;
 renderTables();
 
 function isSupportAgent() {
@@ -2442,8 +2444,6 @@ async function loadMemberNotifications() {
 
 // Next-tier spotlight: the board the administrator announced (unread admin alert) gets a light sweep and a
 // short attention shake. The target board comes from the database (get_my_tier_availability_state).
-let tierAvailability = null;
-let spotlightShakenFor = null;
 
 async function loadTierAvailability() {
   try {
