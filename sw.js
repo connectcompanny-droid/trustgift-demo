@@ -2,4 +2,7 @@
 // so visitors always get the latest version of the site.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
-self.addEventListener("fetch", () => {});
+// A real fetch handler (network passthrough for page loads) is what Chrome looks for to allow installing.
+self.addEventListener("fetch", event => {
+  if (event.request.mode === "navigate") event.respondWith(fetch(event.request));
+});

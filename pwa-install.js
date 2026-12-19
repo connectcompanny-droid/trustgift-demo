@@ -17,7 +17,7 @@
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let deferredPrompt = null;
 
-  function showBanner(withButton) {
+  function showBanner(withButton, message) {
     if (document.querySelector("#install-banner")) return;
     const banner = document.createElement("div");
     banner.id = "install-banner";
@@ -27,7 +27,7 @@
     text.querySelector("strong").textContent = t("Install the TrustGift app");
     text.querySelector("span").textContent = withButton
       ? t("Add it to your home screen for faster, direct access.")
-      : t("On iPhone/iPad: tap the Share button, then “Add to Home Screen”.");
+      : t(message || "On iPhone/iPad: tap the Share button, then “Add to Home Screen”.");
     banner.append(text);
     if (withButton) {
       const install = document.createElement("button");
@@ -63,4 +63,17 @@
   window.addEventListener("appinstalled", () => document.querySelector("#install-banner")?.remove());
 
   if (isIos) setTimeout(() => showBanner(false), 3000);
+
+  // Android fallback: when the browser does not offer the install prompt (in-app browsers such as
+  // WhatsApp/Instagram/Facebook, Chrome that already declined it, other browsers), explain how to install.
+  const isAndroid = /android/i.test(navigator.userAgent);
+  const inAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|; wv\)/i.test(navigator.userAgent);
+  if (isAndroid) {
+    setTimeout(() => {
+      if (deferredPrompt) return;
+      showBanner(false, inAppBrowser
+        ? "Open this site in Chrome (⋮ menu → Open in browser), then choose “Install app”."
+        : "Tap the ⋮ menu of your browser, then “Install app” or “Add to Home screen”.");
+    }, 4000);
+  }
 })();
