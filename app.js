@@ -3474,20 +3474,66 @@ function startSignupCooldown(seconds) {
   tick();
   signupCooldownTimer = setInterval(tick, 1000);
 }
-function updateSubmitState() {
-  const termsAccepted = terms.every(input => input.checked);
-  const inputsValid = [...joinForm.querySelectorAll("input, select")].every(input => input.validity.valid);
-  const password = joinForm.elements.password.value;
-  const passwordValid = /[A-Za-z]/.test(password)
-    && /\d/.test(password)
-    && password === joinForm.elements.confirmPassword.value;
-  const contactsValid = (!joinForm.elements.phone.value.trim() || joinForm.elements.phoneCountry.value)
-    && (!joinForm.elements.whatsapp.value.trim() || joinForm.elements.whatsappCountry.value);
-  const ready = termsAccepted && inputsValid && passwordValid && contactsValid
-    && !signupInFlight && Date.now() >= signupCooldownUntil;
+// Lists what is missing or wrong in the sign-up form, as [message, field] pairs.
+function getSignupProblems() {
+  const el = joinForm.elements;
+  const problems = [];
+  const add = (message, field) => problems.push([message, field]);
+  if (!el.firstName.value.trim()) add("First name is missing.", el.firstName);
+  if (!el.lastName.value.trim()) add("Last name is missing.", el.lastName);
+  const username = el.username.value.trim().toLowerCase();
+  if (!username) add("Username is missing.", el.username);
+  else if (!USERNAME_PATTERN.test(username)) add("Username must have 3 to 24 characters: lowercase letters, numbers, or underscore (_).", el.username);
+  else if (usernameStatus.dataset.state === "taken") add("This username is already in use. Choose another one.", el.username);
+  const email = el.email.value.trim();
+  if (!email) add("E-mail address is missing.", el.email);
+  else if (!el.email.validity.valid) add("The e-mail address is not valid.", el.email);
+  const password = el.password.value;
+  if (!password) add("Password is missing.", el.password);
+  else if (password.length < 8) add("The password must have at least 8 characters.", el.password);
+  else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) add("Password must include at least one letter and one digit.", el.password);
+  if (!el.confirmPassword.value) add("Please confirm the password.", el.confirmPassword);
+  else if (password !== el.confirmPassword.value) add("The passwords do not match.", el.confirmPassword);
+  if (!el.country.value) add("Country is missing.", el.country);
+  if (el.phone.value.trim() && !el.phoneCountry.value) add("Choose a country calling code for the phone number.", el.phoneCountry);
+  if (el.whatsapp.value.trim() && !el.whatsappCountry.value) add("Choose a country calling code for the WhatsApp number.", el.whatsappCountry);
+  if (!terms[0]?.checked) add("Confirm that you are at least 18 years old.", terms[0]);
+  if (!terms[1]?.checked) add("Accept the gift risk acknowledgement.", terms[1]);
+  if (!terms[2]?.checked) add("Accept the Terms of Use and the Privacy Policy.", terms[2]);
+  return problems;
+}
 
-  createAccount.disabled = !ready;
+function showSignupProblems(problems) {
+  const box = document.querySelector("#signup-status");
+  box.replaceChildren();
+  const title = document.createElement("strong");
+  title.textContent = t("Your account could not be created yet. Please fix:");
+  const list = document.createElement("ul");
+  list.className = "signup-problems";
+  problems.forEach(([message]) => {
+    const item = document.createElement("li");
+    item.textContent = t(message);
+    list.append(item);
+  });
+  box.append(title, list);
+  box.classList.add("has-errors");
+  box.scrollIntoView({ block: "center", behavior: "smooth" });
+  problems[0][1]?.focus({ preventScroll: true });
+}
+
+function updateSubmitState() {
+  const ready = getSignupProblems().length === 0
+    && !signupInFlight && Date.now() >= signupCooldownUntil;
+  // The button stays clickable so that a click can explain what is missing.
+  createAccount.disabled = signupInFlight || Date.now() < signupCooldownUntil;
   createAccount.classList.toggle("ready", ready);
+  if (ready) {
+    const box = document.querySelector("#signup-status");
+    if (box.classList.contains("has-errors")) {
+      box.classList.remove("has-errors");
+      box.replaceChildren();
+    }
+  }
 }
 joinForm.addEventListener("input", updateSubmitState);
 joinForm.elements.username.addEventListener("input", () => {
@@ -3516,6 +3562,11 @@ updateSigninSubmitState();
 joinForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (signupInFlight || Date.now() < signupCooldownUntil) return;
+  const signupProblems = getSignupProblems();
+  if (signupProblems.length) {
+    showSignupProblems(signupProblems);
+    return;
+  }
   const normalizedUsername = joinForm.elements.username.value.trim().toLowerCase();
   if (!USERNAME_PATTERN.test(normalizedUsername)) {
     showUsernameStatus("Use 3 to 24 characters: lowercase letters, numbers, or underscore (_).", "invalid");
