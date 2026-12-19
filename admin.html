@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
     <link rel="manifest" href="site.webmanifest?v=2">
     <link rel="stylesheet" href="styles.css?v=42">
-    <link rel="stylesheet" href="admin.css?v=14">
+    <link rel="stylesheet" href="admin.css?v=15">
     <link rel="stylesheet" href="ui-polish.css?v=6">
   </head>
   <body class="admin-page">
@@ -52,6 +52,7 @@
             <button class="admin-tab" id="admin-tab-clients" data-admin-only type="button" role="tab" aria-controls="admin-panel-clients" aria-selected="false" tabindex="-1" data-admin-tab="clients">System Users</button>
             <button class="admin-tab" id="admin-tab-sponsorship" data-admin-only type="button" role="tab" aria-controls="admin-panel-sponsorship" aria-selected="false" tabindex="-1" data-admin-tab="sponsorship">Sponsorships</button>
             <button class="admin-tab" id="admin-tab-signups" data-admin-only type="button" role="tab" aria-controls="admin-panel-signups" aria-selected="false" tabindex="-1" data-admin-tab="signups"><span>Signed up without proof</span> <span class="admin-tab-badge" id="signups-badge" data-i18n-ignore hidden>0</span></button>
+            <button class="admin-tab" id="admin-tab-nexttier" data-admin-only type="button" role="tab" aria-controls="admin-panel-nexttier" aria-selected="false" tabindex="-1" data-admin-tab="nexttier"><span>Next Tier Availability</span> <span class="admin-tab-badge" id="nexttier-badge" data-i18n-ignore hidden>0</span></button>
             <button class="admin-tab" id="admin-tab-review" data-admin-only type="button" role="tab" aria-controls="admin-panel-review" aria-selected="false" tabindex="-1" data-admin-tab="review">Entry Reviews &amp; Proofs</button>
             <button class="admin-tab" id="admin-tab-centers" data-admin-only type="button" role="tab" aria-controls="admin-panel-centers" aria-selected="false" tabindex="-1" data-admin-tab="centers">Centers &amp; FIFO Monitor</button>
             <button class="admin-tab" id="admin-tab-support" type="button" role="tab" aria-controls="admin-panel-support" aria-selected="false" tabindex="-1" data-admin-tab="support">Support Inbox</button>
@@ -254,6 +255,21 @@
               </div>
               <p class="auth-status" id="reminder-status" role="status"></p>
               <div class="admin-reminder-list" id="admin-reminder-list"><p>Loading…</p></div>
+            </section>
+          </section>
+          <section data-admin-only class="admin-tab-panel" id="admin-panel-nexttier" role="tabpanel" aria-labelledby="admin-tab-nexttier" tabindex="0" hidden>
+            <section class="surface-card admin-nexttier" aria-labelledby="admin-nexttier-title">
+              <div class="profile-section-title">
+                <h2 id="admin-nexttier-title">Members eligible for their next tier</h2>
+                <p>Every member who can enter their next board. Notify a member so the board is highlighted in their account.</p>
+              </div>
+              <p class="admin-reminder-counts" id="nexttier-counts" role="status"></p>
+              <div class="admin-reminder-actions">
+                <button class="button" type="button" id="nexttier-send-all">Notify all pending</button>
+                <button class="button secondary-copy" type="button" id="nexttier-refresh">Refresh</button>
+              </div>
+              <p class="auth-status" id="nexttier-status" role="status"></p>
+              <div class="admin-reminder-list admin-nexttier-list" id="admin-nexttier-list"><p>Loading…</p></div>
             </section>
           </section>
           <section data-admin-only class="admin-tab-panel" id="admin-panel-review" role="tabpanel" aria-labelledby="admin-tab-review" tabindex="0" hidden>
@@ -529,9 +545,9 @@
     <noscript><p class="admin-fatal">JavaScript is required for the admin console.</p></noscript>
     <div class="toast" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=57"></script>
+    <script src="translations.js?v=59"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="admin.js?v=21"></script>
+    <script src="admin.js?v=22"></script>
     <script src="motion.js?v=1"></script>
     <script src="ui-polish.js?v=1"></script>
   </body>

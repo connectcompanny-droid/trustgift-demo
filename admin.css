@@ -149,3 +149,10 @@ body.admin-ready .admin-connecting { display: none; }
 .admin-payout-file { display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
 .admin-payout-file input { max-width: 100%; font-size: 12px; }
 @media (max-width: 760px) { .admin-payout-row { grid-template-columns: 1fr; } .admin-payout-actions .button { min-height: 44px; } }
+
+/* Next tier availability */
+.admin-nexttier-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) auto; }
+.admin-nexttier-step { color: #f3e6b3; font-size: 15px; }
+.admin-nexttier-state.pending_admin { color: #f5c451; }
+.admin-nexttier-state.notified { color: #9be7b6; }
+@media (max-width: 640px) { .admin-nexttier-row { grid-template-columns: 1fr; } }

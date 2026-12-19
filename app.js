@@ -906,6 +906,7 @@ function renderTablesNow() {
       <button class="button level-action ${unlocked ? "" : "locked-button"}" type="button" data-open-demo-board="${index}" ${unlocked ? "" : "disabled"}>${unlocked ? t("Open the board →") : t("Locked →")}</button>
     </article>`;
   }).join("");
+  applyBoardSpotlight();
   renderDashboardSummary();
 }
 
@@ -2409,8 +2410,9 @@ function renderMemberNotifications() {
     go.className = "button";
     const isPayout = notification.type === "referral_payout_paid";
     const isApproved = notification.type === "entry_approved";
-    go.dataset.notificationAction = isPayout ? "payments" : "upload";
-    go.textContent = isPayout ? t("View my payment") : isApproved ? t("View my boards") : t("Upload my payment proof");
+    const isNextTier = notification.type === "next_tier_available";
+    go.dataset.notificationAction = isPayout ? "payments" : isNextTier ? "board" : "upload";
+    go.textContent = isPayout ? t("View my payment") : isNextTier ? t("Open the available board") : isApproved ? t("View my boards") : t("Upload my payment proof");
     const read = document.createElement("button");
     read.type = "button";
     read.className = "button secondary-copy";
@@ -2434,7 +2436,52 @@ async function loadMemberNotifications() {
   }
   renderMemberNotifications();
   loadBell();
+  loadTierAvailability();
   startMemberNotificationsLive();
+}
+
+// Next-tier spotlight: the board the administrator announced (unread admin alert) gets a light sweep and a
+// short attention shake. The target board comes from the database (get_my_tier_availability_state).
+let tierAvailability = null;
+let spotlightShakenFor = null;
+
+async function loadTierAvailability() {
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_tier_availability_state");
+    if (error) throw error;
+    tierAvailability = data;
+  } catch (error) {
+    // Migration 20261220000000 not applied yet: no spotlight.
+    console.warn("Could not load the tier availability state.", error);
+    tierAvailability = null;
+  }
+  applyBoardSpotlight();
+}
+
+function applyBoardSpotlight() {
+  grid.querySelectorAll(".board-available-spotlight").forEach(card => {
+    card.classList.remove("board-available-spotlight", "board-attention-shake");
+    card.querySelector(".board-spotlight-tag")?.remove();
+  });
+  const planKey = tierAvailability?.unread_notification ? tierAvailability.available_plan_key : null;
+  if (!planKey || boardState.activeBoardIndex !== null) return;
+  const index = levels.findIndex(level => level.key === planKey);
+  const card = grid.querySelectorAll(".level-card")[index];
+  if (!card || card.classList.contains("locked")) return;
+  card.classList.add("board-available-spotlight");
+  const tag = document.createElement("span");
+  tag.className = "board-spotlight-tag";
+  tag.textContent = t("Available for you");
+  card.querySelector(".level-meta")?.append(tag);
+  // One short shake per notification (not on every re-render), then only the calm light sweep remains.
+  const noteId = tierAvailability.unread_notification.id;
+  if (spotlightShakenFor !== noteId) {
+    spotlightShakenFor = noteId;
+    card.classList.add("board-attention-shake");
+    card.addEventListener("animationend", event => {
+      if (event.animationName === "board-attention-shake") card.classList.remove("board-attention-shake");
+    });
+  }
 }
 
 // Notification bell: the member's recent notifications (read and unread) with an unread badge.
@@ -2499,6 +2546,7 @@ function stopMemberNotificationsLive() {
   clearInterval(memberNotificationsPoll);
   memberNotificationsPoll = null;
   knownNotificationIds = null;
+  tierAvailability = null;
   bellItems = [];
   renderBell();
 }
@@ -2539,6 +2587,7 @@ document.querySelector("#bell-list")?.addEventListener("click", async event => {
   if (error) console.error("Could not mark the notification as read.", error);
   memberNotifications = memberNotifications.filter(entry => entry.id !== item.id);
   renderMemberNotifications();
+  loadTierAvailability();
 });
 document.querySelector("#bell-mark-all")?.addEventListener("click", async () => {
   bellItems.forEach(item => { item.is_read = true; });
@@ -2547,6 +2596,7 @@ document.querySelector("#bell-mark-all")?.addEventListener("click", async () => 
   if (error) console.error("Could not mark all notifications as read.", error);
   memberNotifications = [];
   renderMemberNotifications();
+  loadTierAvailability();
 });
 
 // Quick pop-up each time someone signs up (only a masked username and the country are published).
@@ -2599,6 +2649,12 @@ document.querySelector("#member-notifications")?.addEventListener("click", async
     (document.querySelector("#referral-payments") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
+  if (button.dataset.notificationAction === "board") {
+    const target = grid.querySelector(".board-available-spotlight") ?? grid;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.querySelector("[data-open-demo-board]")?.focus({ preventScroll: true });
+    return;
+  }
   if (button.dataset.notificationAction === "upload") {
     (document.querySelector("#levels-grid") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -2609,6 +2665,7 @@ document.querySelector("#member-notifications")?.addEventListener("click", async
     if (error) throw error;
     memberNotifications = memberNotifications.filter(item => item.id !== card.dataset.notificationId);
     renderMemberNotifications();
+    loadTierAvailability();
   } catch (error) {
     console.error("Could not mark the notification as read.", error);
     button.disabled = false;

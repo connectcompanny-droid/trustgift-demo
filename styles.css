@@ -1231,3 +1231,28 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 .bell-empty { padding: 18px 14px; text-align: center; list-style: none; }
 .signup-popup { position: fixed; top: 76px; right: 12px; z-index: 80; max-width: min(320px, calc(100vw - 24px)); padding: 10px 14px; color: #111; background: var(--lime); border-radius: 12px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.45); opacity: 0; transform: translateY(-12px); pointer-events: none; transition: opacity .3s, transform .3s; }
 .signup-popup.show { opacity: 1; transform: none; }
+
+/* ---- Next-tier spotlight: light sweep + short attention shake on the board the admin announced ---- */
+.level-card.board-available-spotlight { position: relative; overflow: hidden; border-color: var(--lime); box-shadow: 0 0 0 1px rgba(180, 237, 0, .55), 0 0 28px rgba(180, 237, 0, .18); }
+.level-card.board-available-spotlight::before {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .0) 30%, rgba(214, 255, 77, .22) 50%, rgba(255, 255, 255, 0) 70%, transparent 100%);
+  transform: translateX(-130%) skewX(-18deg);
+  animation: board-light-sweep 3.6s var(--ease-out, ease-out) 1s infinite;
+}
+.level-card.board-available-spotlight > * { position: relative; z-index: 2; }
+.board-spotlight-tag { margin-left: auto; padding: 3px 9px; border-radius: 999px; color: #111; background: var(--lime); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.level-card.board-attention-shake { animation: board-attention-shake .7s cubic-bezier(.36, .07, .19, .97) .2s 2 both; }
+@keyframes board-light-sweep { 0% { transform: translateX(-130%) skewX(-18deg); } 55%, 100% { transform: translateX(330%) skewX(-18deg); } }
+@keyframes board-attention-shake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  15% { transform: translateX(-6px) rotate(-.6deg); }
+  30% { transform: translateX(5px) rotate(.5deg); }
+  45% { transform: translateX(-4px) rotate(-.4deg); }
+  60% { transform: translateX(3px) rotate(.3deg); }
+  75% { transform: translateX(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .level-card.board-available-spotlight::before { animation: none; opacity: 0; }
+  .level-card.board-attention-shake { animation: none; }
+}

@@ -476,7 +476,7 @@ function showToast(message) {
 // "#admin-panel" (and "#admin-panel/<section>") is a friendly alias of "#admin-tools".
 const CRYPTO = window.TRUSTGIFT_CRYPTO;
 let adminMemberPaymentChoices = new Map();
-const adminSectionNames = ["overview", "clients", "sponsorship", "signups", "review", "centers", "support", "settings"];
+const adminSectionNames = ["overview", "clients", "sponsorship", "signups", "nexttier", "review", "centers", "support", "settings"];
 function authErrorMessage(error) {
   if (error?.code === "23505" || /duplicate key|already registered/i.test(error?.message ?? "")) {
     return "That username or e-mail is already in use.";
@@ -1775,6 +1775,7 @@ function activateAdminTab(tabName, moveFocus = false) {
   if (tabName === "sponsorship") { loadAdminSponsorship(); loadAdminPayouts().catch(error => console.error("Could not load the payouts.", error)); }
   if (tabName === "centers") loadAdminReentries();
   if (tabName === "signups") loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
+  if (tabName === "nexttier") loadNextTierAlerts(true).catch(error => console.error("Could not load the next tier alerts.", error));
   if (moveFocus) selectedTab.focus();
 }
 
@@ -3551,6 +3552,157 @@ document.querySelector("#admin-reminder-list")?.addEventListener("click", async 
   }
 });
 
+// ---- Next tier availability: members who can enter their next board, with manual admin dispatch ----
+let nextTierAlerts = [];
+let nextTierTimer = null;
+
+function setNextTierBadge(count) {
+  const badge = document.querySelector("#nexttier-badge");
+  if (!badge) return;
+  const total = Number(count) || 0;
+  badge.textContent = total > 99 ? "99+" : String(total);
+  badge.hidden = total === 0;
+}
+
+const planAmountLabel = amount => `$${Number(amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+
+async function loadNextTierAlerts(syncFirst = false) {
+  if (!isTrustGiftAdmin()) return;
+  if (syncFirst) {
+    const synced = await supabaseClient.rpc("sync_tier_availability_eligibility");
+    if (synced.error) console.error("Could not sync next tier eligibility.", synced.error);
+  }
+  const { data, error } = await supabaseClient.rpc("admin_list_next_tier_alerts");
+  const list = document.querySelector("#admin-nexttier-list");
+  if (error) {
+    console.error("Could not list next tier alerts.", error);
+    if (list) {
+      list.replaceChildren();
+      const failed = document.createElement("p");
+      failed.textContent = t("Could not load the list: {error}", { error: authErrorMessage(error) });
+      list.append(failed);
+    }
+    return;
+  }
+  nextTierAlerts = data ?? [];
+  setNextTierBadge(nextTierAlerts.filter(item => item.status === "pending_admin").length);
+  renderNextTierAlerts();
+}
+
+function renderNextTierAlerts() {
+  const list = document.querySelector("#admin-nexttier-list");
+  if (!list) return;
+  list.replaceChildren();
+  const pending = nextTierAlerts.filter(item => item.status === "pending_admin").length;
+  document.querySelector("#nexttier-counts").textContent = t("{pending} waiting for a notification · {total} eligible in total", { pending, total: nextTierAlerts.length });
+  if (!nextTierAlerts.length) {
+    const empty = document.createElement("p");
+    empty.textContent = t("No member is waiting for a next tier.");
+    list.append(empty);
+    return;
+  }
+  nextTierAlerts.forEach(item => {
+    const row = document.createElement("div");
+    row.className = "admin-reminder-row admin-nexttier-row";
+    row.dataset.alertUser = item.user_id;
+    const who = document.createElement("div");
+    const name = document.createElement("strong");
+    name.dataset.i18nIgnore = "";
+    name.textContent = `@${item.username}`;
+    const mail = document.createElement("small");
+    mail.dataset.i18nIgnore = "";
+    mail.textContent = `${item.email ?? ""} · ID ${String(item.user_id).slice(0, 8)}`;
+    who.append(name, mail);
+    const tier = document.createElement("div");
+    const step = document.createElement("strong");
+    step.dataset.i18nIgnore = "";
+    step.className = "admin-nexttier-step";
+    step.textContent = item.from_plan_key
+      ? `${planAmountLabel(item.from_amount)} → ${planAmountLabel(item.entry_amount)}`
+      : `${t("Start")} → ${planAmountLabel(item.entry_amount)}`;
+    const detail = document.createElement("small");
+    detail.textContent = `${item.from_plan_name ? `${t("Confirmed")}: ${item.from_plan_name} · ` : ""}${t("Next")}: ${item.to_plan_name} · ${t("Eligible since")}: ${formatTimestamp(new Date(item.eligible_at).getTime())}`;
+    const state = document.createElement("small");
+    state.className = `admin-nexttier-state ${item.status}`;
+    state.textContent = item.status === "notified"
+      ? `${t("Notified")}: ${formatTimestamp(new Date(item.notified_at).getTime())}${item.notified_by_username ? ` · @${item.notified_by_username}` : ""}${item.notification_unread ? ` · ${t("unread")}` : ` · ${t("read")}`}`
+      : t("Not notified yet");
+    tier.append(step, detail, state);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = item.status === "notified" ? "button secondary-copy" : "button";
+    button.dataset.nexttierUser = item.user_id;
+    button.dataset.nexttierPlan = item.to_plan_key;
+    button.dataset.nexttierResend = item.status === "notified" ? "1" : "";
+    button.textContent = item.status === "notified" ? t("Send again") : t("Notify member");
+    row.append(who, tier, button);
+    list.append(row);
+  });
+}
+
+async function sendNextTierNotification(userId, planKey, resend) {
+  const { data, error } = await supabaseClient.rpc("admin_send_next_tier_notification", {
+    p_user_id: userId, p_target_plan_key: planKey, p_resend: resend
+  });
+  if (error) throw error;
+  return data;
+}
+
+document.querySelector("#admin-nexttier-list")?.addEventListener("click", async event => {
+  const button = event.target.closest("button[data-nexttier-user]");
+  if (!button) return;
+  const status = document.querySelector("#nexttier-status");
+  button.disabled = true;
+  try {
+    const result = await sendNextTierNotification(button.dataset.nexttierUser, button.dataset.nexttierPlan, button.dataset.nexttierResend === "1");
+    status.textContent = result.status === "already_notified"
+      ? t("This member already has an unread notification for this board.")
+      : t("Notification sent.");
+    await loadNextTierAlerts();
+    loadAdminAuditLog().catch(auditError => console.error("Could not refresh the action log.", auditError));
+  } catch (error) {
+    console.error("Could not notify the member.", error);
+    status.textContent = t("Could not send: {error}", { error: authErrorMessage(error) });
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#nexttier-send-all")?.addEventListener("click", async event => {
+  const targets = nextTierAlerts.filter(item => item.status === "pending_admin");
+  if (!targets.length) return;
+  if (!window.confirm(t("Notify {n} members that their next board is available?", { n: targets.length }))) return;
+  const status = document.querySelector("#nexttier-status");
+  event.currentTarget.disabled = true;
+  let sent = 0;
+  let failed = 0;
+  for (const item of targets) {
+    try {
+      await sendNextTierNotification(item.user_id, item.to_plan_key, false);
+      sent += 1;
+    } catch (error) {
+      console.error("Could not notify a member.", error);
+      failed += 1;
+    }
+    status.textContent = t("Sending… {sent}/{total}", { sent, total: targets.length });
+  }
+  status.textContent = t("Notifications sent: {sent}. Failed: {failed}.", { sent, failed });
+  event.currentTarget.disabled = false;
+  await loadNextTierAlerts();
+  loadAdminAuditLog().catch(auditError => console.error("Could not refresh the action log.", auditError));
+});
+
+document.querySelector("#nexttier-refresh")?.addEventListener("click", () => {
+  loadNextTierAlerts(true).catch(error => console.error("Could not refresh the next tier alerts.", error));
+});
+
+function startNextTierBadgePolling() {
+  if (nextTierTimer || !isTrustGiftAdmin()) return;
+  loadNextTierAlerts(true).catch(error => console.error("Could not load the next tier alerts.", error));
+  nextTierTimer = window.setInterval(() => {
+    loadNextTierAlerts().catch(error => console.error("Could not refresh the next tier alerts.", error));
+  }, 60000);
+}
+
 function setSignupsBadge(count) {
   const badge = document.querySelector("#signups-badge");
   if (!badge) return;
@@ -4042,6 +4194,7 @@ async function loadAdminConsoleData() {
     loadAdminReentries().catch(error => console.error("Could not load the re-entry list.", error));
     loadAdminReminders().catch(error => console.error("Could not load the reminders.", error));
     startPaymentProofAlerts().catch(error => console.error("Could not start the payment proof alerts.", error));
+    startNextTierBadgePolling();
     await loadBoardsState();
     renderAdminCenterSummary();
     await loadSupportAccess();
