@@ -2056,6 +2056,7 @@ async function applySession(session) {
   body.classList.add("authenticated");
   renderDashboardSummary();
   renderRoute();
+  showBoardsSkeleton();
   try {
     await loadProfile(session.user);
     await loadBoardsState();
@@ -2064,7 +2065,21 @@ async function applySession(session) {
   } catch (error) {
     console.error("Could not load the signed-in profile.", error);
     showToast(t("Could not load your profile: {error}", { error: authErrorMessage(error) }));
+  } finally {
+    // Never leave the loading placeholders on screen if loading failed half-way.
+    if (grid.querySelector(".boards-skeleton")) grid.replaceChildren();
   }
+}
+
+// Shimmer placeholders while the boards load, so the screen never flashes empty.
+function showBoardsSkeleton() {
+  if (grid.children.length) return;
+  grid.innerHTML = Array.from({ length: 3 }, () => `<div class="boards-skeleton" aria-hidden="true">
+    <span class="skeleton skeleton-line short"></span>
+    <span class="skeleton skeleton-line"></span>
+    <span class="skeleton skeleton-line"></span>
+    <span class="skeleton skeleton-block"></span>
+  </div>`).join("");
 }
 
 async function throwSupportFunctionError(error) {
@@ -2464,8 +2479,10 @@ async function loadBell() {
     bellItems = data ?? [];
     // Pop-up for notifications that arrived while the page was open (not for the first load).
     if (knownNotificationIds) {
-      bellItems.filter(item => !item.is_read && !knownNotificationIds.has(item.id))
-        .forEach(item => showToast(`🔔 ${t(item.title)}`));
+      const fresh = bellItems.filter(item => !item.is_read && !knownNotificationIds.has(item.id));
+      fresh.forEach(item => showToast(`🔔 ${t(item.title)}`));
+      if (fresh.length) document.querySelector("#bell-toggle")?.classList.add("fx-ring");
+      if (fresh.some(item => item.type === "entry_approved")) document.dispatchEvent(new CustomEvent("trustgift:entry-approved"));
     }
     knownNotificationIds = new Set(bellItems.map(item => item.id));
   } catch (error) {

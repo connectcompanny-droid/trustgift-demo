@@ -1,0 +1,126 @@
+/* TrustGift UI polish: design tokens, motion system and responsive fixes.
+   Loaded after styles.css (and admin.css) on both pages. Purely visual: no layout or logic changes.
+   Motion uses transform/opacity only (compositor-friendly) and is switched off by prefers-reduced-motion. */
+
+:root {
+  --ease-out: cubic-bezier(.22, .8, .24, 1);
+  --dur-fast: .15s;
+  --dur: .24s;
+  --dur-slow: .42s;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --surface-glass: rgba(14, 15, 18, .78);
+  --focus-ring: #d6ff4d;
+  --elev-1: 0 2px 10px rgba(0, 0, 0, .35);
+  --elev-2: 0 10px 30px rgba(0, 0, 0, .5);
+}
+
+/* Numbers: aligned digits for balances, FIFO positions (#67), timers and $ amounts */
+body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+.demo-place-heading, .demo-place-status, .level-card, .admin-sponsor-kpis, .referral-stats, .commissions-stats,
+.admin-kpi-bar, .bell-badge, .admin-tab-badge, time { font-variant-numeric: tabular-nums lining-nums; }
+
+/* Focus: clear and consistent for keyboard users only */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+:where(a, button, input, select, textarea):focus:not(:focus-visible) { outline: none; }
+
+/* Buttons: tactile press */
+.button, .icon-button, .language, .payment-tab, .choice { transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast); }
+.button:active:not(:disabled), .icon-button:active:not(:disabled), .choice:active, .payment-tab:active { transform: scale(.96); }
+.button.copied { border-color: var(--lime); color: #111; background: var(--lime); }
+.icon-button .lucide, .button .lucide { width: 1.2em; height: 1.2em; stroke-width: 2; flex: none; }
+
+/* Cards: hover elevation on devices that can hover (never on the open board card with its forms) */
+@media (hover: hover) and (pointer: fine) {
+  .level-card:not(.demo-board-card), .surface-card, .parallel-center-card {
+    transition: transform var(--dur) var(--ease-out), box-shadow var(--dur), border-color var(--dur);
+  }
+  .level-card:not(.demo-board-card):hover, .parallel-center-card:hover { transform: translateY(-3px); box-shadow: var(--elev-2); }
+  .referral-stats .surface-card:hover, .admin-sponsor-kpis .surface-card:hover { transform: translateY(-2px); box-shadow: var(--elev-1); }
+}
+
+/* Header: glass surface */
+.site-header { background: var(--surface-glass); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); }
+
+/* Section / tab transitions */
+@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+.view:not([hidden]) { animation: fx-rise var(--dur-slow) var(--ease-out) both; }
+/* Only elements that appear once (not re-rendered lists) get an entrance, to avoid flicker on live updates */
+.member-notification, .bell-item { animation: fx-rise var(--dur-slow) var(--ease-out) both; }
+
+/* Drawers / panels: entrance */
+@keyframes fx-pop { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+.bell-panel:not([hidden]) { transform-origin: top right; animation: fx-pop var(--dur) var(--ease-out) both; }
+.main-nav.open, .admin-sidebar.open { animation: fx-pop var(--dur) var(--ease-out) both; }
+#install-banner { animation: fx-rise var(--dur-slow) var(--ease-out) both; }
+
+/* Skeleton loaders */
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.skeleton { position: relative; display: block; overflow: hidden; border-radius: 8px; background: #17181b; }
+.skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .07), transparent); animation: shimmer 1.3s infinite; }
+.skeleton-line { height: 14px; margin: 10px 0; }
+.skeleton-line.short { width: 40%; }
+.skeleton-block { height: 120px; margin-top: 16px; border-radius: 14px; }
+.boards-skeleton { padding: 18px; border: 1px solid #222427; border-radius: var(--radius-lg); background: #0a0b0d; }
+.admin-connecting { position: relative; overflow: hidden; border-radius: var(--radius-md); background: #111015; padding: 18px; }
+.admin-connecting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent); animation: shimmer 1.3s infinite; }
+[aria-busy="true"].skeleton-host { position: relative; overflow: hidden; }
+
+/* Highlights: FIFO position updates and new payment-proof alerts */
+@keyframes fx-glow { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.04); } }
+.demo-board-place.current-member-position, .admin-alert-banner:not([hidden]), .fx-pulse { position: relative; }
+.demo-board-place.current-member-position::after, .admin-alert-banner:not([hidden])::after, .fx-pulse::after {
+  content: ""; position: absolute; inset: -2px; border: 2px solid var(--lime); border-radius: inherit; pointer-events: none; opacity: 0;
+  animation: fx-glow 1.6s var(--ease-out) 2;
+}
+.admin-alert-banner:not([hidden])::after { border-color: #f5c451; animation-iteration-count: 3; }
+
+/* Bell ring when something new arrives */
+@keyframes fx-ring { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(0); } }
+.fx-ring { animation: fx-ring .9s ease-in-out 2; }
+
+/* Toasts */
+.toast { border-radius: var(--radius-md); box-shadow: var(--elev-2); transition: opacity var(--dur), transform var(--dur) var(--ease-out); }
+.signup-popup { box-shadow: var(--elev-2); }
+
+/* Copy feedback and image/file previews */
+.copy-feedback { animation: fx-pop var(--dur) var(--ease-out) both; }
+
+/* ---- Mobile polish ---- */
+@media (max-width: 639px) {
+  .site-header { top: 6px; width: calc(100% - 16px); padding: 6px 8px; gap: 4px; }
+  .header-actions { gap: 4px; min-width: 0; }
+  .language-switch { padding: 2px; }
+  .language { padding: 5px 6px; font-size: 10px; }
+  .member-account { display: none !important; }
+  .icon-button { width: 40px; height: 40px; }
+  .brand span { font-size: 12px; }
+  .bell-panel { position: fixed; top: 74px; right: 8px; left: 8px; width: auto; }
+  .signup-popup { top: 70px; left: 8px; right: 8px; max-width: none; }
+  .demo-place-heading strong, .ten-positions-grid .demo-place-heading strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ten-positions-grid .demo-place-status strong { overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .brand span { display: none; }
+  .language-switch > span { display: none; }
+}
+
+/* Admin: sticky, horizontally scrollable tab strips and tidy toolbars on phones */
+.admin-tabs { -webkit-overflow-scrolling: touch; scrollbar-width: thin; scroll-snap-type: x proximity; }
+.admin-tabs > * { scroll-snap-align: start; }
+@media (max-width: 959px) {
+  .admin-header { position: sticky; top: 0; }
+  .admin-kpi-controls { flex-wrap: wrap; gap: 8px; }
+}
+
+/* Respect users who ask for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  .skeleton::after, .admin-connecting::after { animation: none; }
+  .button:active:not(:disabled), .icon-button:active:not(:disabled) { transform: none; }
+}
