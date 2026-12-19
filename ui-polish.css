@@ -154,3 +154,40 @@ body.board-open .motion-bg-hero { opacity: 0; transition: opacity .6s ease; }
 
 /* The page colour lives on <html>; a body background would paint over the z-index:-1 motion layers. */
 body:not(.admin-page) { background: transparent; }
+
+/* ---- Visual refresh: let the ambient background show through glass surfaces ---- */
+.motion-bg::after { background: radial-gradient(ellipse at center, rgba(5, 6, 7, .38) 0%, rgba(5, 6, 7, .18) 55%, rgba(5, 6, 7, 0) 100%); }
+.motion-bg.is-ready video { opacity: .95; }
+.motion-bg-hero { background-color: #050607; }
+
+/* Glass cards: translucent + blur instead of solid black blocks */
+.join-card, .surface-card, .payment-box, .demo-history, .demo-join-board, .member-entry-progress, .stat-card, .welcome-panel, .legal-page, .plan-proof-card {
+  background: rgba(10, 12, 15, .62);
+  border-color: rgba(255, 255, 255, .09);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 12px 34px rgba(0, 0, 0, .35);
+}
+.level-card {
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tint), transparent 55%), transparent 60%),
+    linear-gradient(145deg, rgba(20, 22, 26, .72), rgba(7, 8, 9, .62) 70%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.demo-board-place { background: rgba(8, 9, 10, .55); }
+.join-card input:not([type="checkbox"]), .join-card select { background: rgba(5, 6, 8, .6); }
+.site-header { background: rgba(9, 10, 12, .6); border-color: rgba(255, 255, 255, .1); }
+.main-nav.open { background: rgba(11, 12, 14, .94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+@media (min-width: 960px) { .main-nav, .main-nav.open { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.site-footer { background: transparent; }
+
+/* Headings and the primary action get a touch more presence */
+h1 { letter-spacing: -.02em; text-wrap: balance; }
+.button:not(.secondary-copy):not(:disabled):not(.demo-back-button) { box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset; }
+.create-account.ready:not(:disabled), .button.ready { box-shadow: 0 0 0 1px rgba(180, 237, 0, .5), 0 8px 24px rgba(180, 237, 0, .22); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .join-card, .surface-card, .payment-box, .level-card { background: rgba(10, 12, 15, .9); }
+}
+.leaderboard-table th { background: rgba(255, 255, 255, .03); }
+.dashboard-metric, .dashboard-entry-summary, .commissions-panel .surface-card { background-color: rgba(10, 12, 15, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
