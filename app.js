@@ -1593,6 +1593,7 @@ function renderBoard(index) {
       </div>
       <button class="button demo-back-button" type="button" data-back-demo-tables>←&nbsp; ${t("Back to tables")}</button>
     </div>
+    ${joinSection}
     ${renderParallelCentersOverview(table)}
     <section class="demo-beneficiary" aria-label="${t("BENEFICIARY AT THE CENTER")}">
       <span>${t("BENEFICIARY AT THE CENTER")} · CENTER ${activeCenter.centerNumber}</span>
@@ -1607,7 +1608,6 @@ function renderBoard(index) {
     ${tenPositionsSection}
     ${renderMemberPanel(table)}
     ${renderFifoQueueSection(table)}
-    ${joinSection}
     <details class="demo-history">
       <summary>${t("Activity history ({count})", { count: table.history.length })}</summary>
       ${renderBoardHistory(table)}
