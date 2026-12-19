@@ -859,6 +859,7 @@ function renderMemberPanel(table) {
 }
 
 function renderTablesNow() {
+  document.body.classList.toggle("board-open", boardState.activeBoardIndex !== null);
   if (boardState.activeBoardIndex !== null) {
     renderBoard(boardState.activeBoardIndex);
     renderDashboardSummary();
