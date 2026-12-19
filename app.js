@@ -372,6 +372,8 @@ async function loadBoardsState() {
       completedCycles: primaryCenter.completedCycles,
       centerPoints: primaryCenter.centerPoints,
       myContribution: remote.my_contribution,
+      entryAmount: Number(remote.entry_amount),
+      centerReward: Number(remote.center_reward),
       myCredits: remote.my_credits,
       myEntryRequest: remote?.my_entry_request ?? null,
       fifoAll: (Array.isArray(remote.fifo_queue) ? remote.fifo_queue : []).map(item => ({
@@ -588,6 +590,7 @@ function renderDashboardSummary() {
     document.querySelector("#dashboard-entry-detail").textContent = latestMemberEntry.summary.detail;
   }
   renderDashboardCharts();
+  renderProgressTracker();
 }
 
 // Member progress charts (plain HTML/SVG, no external library). Only the member's own data.
@@ -2018,6 +2021,7 @@ async function loadProfile(user) {
   renderReferralNetwork();
   loadReferralCommissions();
   loadReferralPayouts();
+  loadTeamPerformance();
   loadCryptoWallets();
   loadMemberNotifications();
   saveMemberLanguage();
@@ -2380,6 +2384,279 @@ document.querySelector(".secondary-copy").addEventListener("click", async event 
   }
 });
 
+// ---------------------------------------------------------------------------------------------
+// Localised notification text. The database stores English text plus structured metadata; the
+// milestone and referral notifications are rendered from that metadata in the member's language.
+// ---------------------------------------------------------------------------------------------
+const NOTIFICATION_ICONS = {
+  board_progress: "📈",
+  referral_registered: "👥",
+  referral_payment_confirmed: "✅",
+  entry_approved: "🎉",
+  next_tier_available: "🚀",
+  referral_payout_paid: "💸"
+};
+
+function notificationCopy(item) {
+  const meta = item?.metadata && typeof item.metadata === "object" ? item.metadata : {};
+  const planName = meta.plan_key ? String(meta.plan_key).charAt(0).toUpperCase() + String(meta.plan_key).slice(1) : "";
+  if (item?.type === "board_progress" && Number.isFinite(Number(meta.remaining))) {
+    const remaining = Number(meta.remaining);
+    return {
+      title: t("Board progress"),
+      body: remaining === 0
+        ? t("Your {plan} board is complete: all 10 positions are filled.", { plan: planName })
+        : remaining === 1
+          ? t("1 person left to complete the {plan} board.", { plan: planName })
+          : t("{count} people left to complete the {plan} board.", { count: remaining, plan: planName })
+    };
+  }
+  if (item?.type === "referral_registered" && meta.username) {
+    return {
+      title: t("A new member joined your team"),
+      body: t("@{username} signed up with your referral link.", { username: String(meta.username) })
+    };
+  }
+  if (item?.type === "referral_payment_confirmed" && meta.username) {
+    return {
+      title: t("A referral payment was confirmed"),
+      body: t("@{username}'s payment was confirmed. {done} of {size} toward your next payout.", {
+        username: String(meta.username),
+        done: Number(meta.batch_progress ?? 0),
+        size: Number(meta.batch_size ?? 6)
+      })
+    };
+  }
+  return { title: t(item?.title ?? ""), body: t(item?.body ?? "") };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Board progress tracker: one card per board the member takes part in, from the real board state.
+// ---------------------------------------------------------------------------------------------
+const formatUsdAmount = value => `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+function renderProgressTracker() {
+  const list = document.querySelector("#progress-tracker-list");
+  if (!list) return;
+  list.replaceChildren();
+  const ready = Boolean(currentUser && schemaReady && boardsLoadedForUserId === currentUser.id);
+  const bars = [];
+  if (ready) {
+    levels.forEach((level, index) => {
+      const table = boardState.tables[index];
+      const member = table.member;
+      const queueNumber = member?.queueNumber ?? null;
+      const inQueue = queueNumber !== null && queueNumber !== undefined;
+      const confirmed = table.myEntryRequest?.status === "confirmed";
+      if (!(table.isCurrentCenter || inQueue || table.myPosition || confirmed)) return;
+
+      const center = (table.isCurrentCenter && table.centers.find(item => item.isCurrentCenter)) || memberCenterFor(table);
+      const filled = Math.max(0, Math.min(boardPositionCount, center?.entriesThisCycle ?? 0));
+      const remaining = boardPositionCount - filled;
+      let state = "completed";
+      if (table.isCurrentCenter) state = filled >= boardPositionCount ? "ready" : "filling";
+      else if (inQueue) state = "in_queue";
+      const stateLabels = {
+        in_queue: t("In queue"), filling: t("Filling"), ready: t("Ready"), completed: t("Completed")
+      };
+
+      const card = document.createElement("article");
+      card.className = `progress-tracker-card state-${state}`;
+      const head = document.createElement("header");
+      const name = document.createElement("h3");
+      name.textContent = level.name;
+      const badge = document.createElement("span");
+      badge.className = `tracker-badge tracker-badge-${state}`;
+      badge.textContent = stateLabels[state];
+      head.append(name, badge);
+
+      const counters = document.createElement("div");
+      counters.className = "tracker-counters";
+      const filledText = document.createElement("strong");
+      filledText.className = "tracker-filled";
+      filledText.textContent = t("{filled} / {total} positions filled", { filled, total: boardPositionCount });
+      counters.append(filledText);
+      if (inQueue) {
+        const queue = document.createElement("span");
+        queue.className = "tracker-queue";
+        queue.textContent = t("Queue position #{number}", { number: queueNumber });
+        counters.append(queue);
+      }
+
+      const track = document.createElement("div");
+      track.className = "tracker-bar";
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", String(boardPositionCount));
+      track.setAttribute("aria-valuenow", String(filled));
+      track.setAttribute("aria-label", `${level.name}: ${filled} / ${boardPositionCount}`);
+      const fill = document.createElement("span");
+      fill.className = "tracker-bar-fill";
+      fill.style.setProperty("--p", "0");
+      track.append(fill);
+      bars.push([fill, filled / boardPositionCount]);
+
+      const left = document.createElement("p");
+      left.className = "tracker-left";
+      left.textContent = remaining === 0
+        ? t("Board complete — ready to receive")
+        : remaining === 1
+          ? t("1 person left to complete this board and receive")
+          : t("{count} people left to complete this board and receive", { count: remaining });
+
+      card.append(head, counters, track, left);
+
+      const money = document.createElement("dl");
+      money.className = "tracker-money";
+      if (Number.isFinite(table.entryAmount) && remaining > 0) {
+        const dt = document.createElement("dt");
+        dt.textContent = t("Still to be contributed");
+        const dd = document.createElement("dd");
+        dd.textContent = formatUsdAmount(remaining * table.entryAmount);
+        money.append(dt, dd);
+      }
+      if (Number.isFinite(table.centerReward) && table.centerReward > 0) {
+        const dt = document.createElement("dt");
+        dt.textContent = t("Payout when complete");
+        const dd = document.createElement("dd");
+        dd.textContent = formatUsdAmount(table.centerReward);
+        money.append(dt, dd);
+      }
+      if (money.childElementCount) card.append(money);
+      list.append(card);
+    });
+  }
+  if (!list.childElementCount) {
+    const empty = document.createElement("p");
+    empty.className = "empty-copy";
+    empty.textContent = ready ? t("Join a board to follow your progress here.") : t("Sign in to view your progress.");
+    list.append(empty);
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    bars.forEach(([fill, ratio]) => fill.style.setProperty("--p", String(ratio)));
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// My Team: KPIs + direct referrals from get_my_team_performance() (usernames, dates, status only).
+// ---------------------------------------------------------------------------------------------
+let teamPerformance = null;
+
+async function loadTeamPerformance() {
+  if (!supabaseClient || !currentUser) return;
+  try {
+    const { data, error } = await supabaseClient.rpc("get_my_team_performance");
+    if (error) throw error;
+    teamPerformance = data;
+  } catch (error) {
+    // Migration 20261220020000 not applied yet: the section just shows its empty state.
+    console.error("Could not load the team.", error);
+    teamPerformance = null;
+  }
+  renderTeamPerformance();
+}
+
+function renderTeamPerformance() {
+  const kpis = document.querySelector("#team-kpis");
+  const batch = document.querySelector("#team-batch");
+  const list = document.querySelector("#team-list");
+  if (!kpis || !batch || !list) return;
+  kpis.replaceChildren();
+  batch.replaceChildren();
+  list.replaceChildren();
+  if (!teamPerformance) {
+    const empty = document.createElement("li");
+    empty.className = "empty-copy";
+    empty.textContent = t("Sign in to view your team.");
+    list.append(empty);
+    return;
+  }
+  const team = teamPerformance;
+  [
+    [t("Total referrals"), team.total_referrals],
+    [t("Confirmed referrals"), team.confirmed_referrals],
+    [t("Pending referrals"), team.pending_referrals]
+  ].forEach(([label, value]) => {
+    const tile = document.createElement("div");
+    tile.className = "team-kpi";
+    const number = document.createElement("strong");
+    number.textContent = String(Number(value ?? 0));
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    tile.append(number, caption);
+    kpis.append(tile);
+  });
+
+  const size = Number(team.batch_size ?? 6);
+  const done = Number(team.batch_progress ?? 0);
+  const label = document.createElement("p");
+  label.className = "team-batch-label";
+  label.textContent = t("{done} / {size} confirmed — {left} left to unlock “Request my payment”", {
+    done, size, left: Number(team.batch_remaining ?? size - done)
+  });
+  const track = document.createElement("div");
+  track.className = "tracker-bar";
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", String(size));
+  track.setAttribute("aria-valuenow", String(done));
+  track.setAttribute("aria-label", t("Next payout batch"));
+  const fill = document.createElement("span");
+  fill.className = "tracker-bar-fill";
+  fill.style.setProperty("--p", "0");
+  track.append(fill);
+  batch.append(label, track);
+  requestAnimationFrame(() => requestAnimationFrame(() => fill.style.setProperty("--p", String(size ? done / size : 0))));
+
+  const members = Array.isArray(team.members) ? team.members : [];
+  if (!members.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-copy";
+    empty.textContent = t("No referrals yet. Share your link to build your team.");
+    list.append(empty);
+    return;
+  }
+  const statusLabels = { registered: t("Registered"), pending_proof: t("Pending proof"), confirmed: t("Confirmed") };
+  members.forEach(member => {
+    const row = document.createElement("li");
+    row.className = "team-member";
+    const who = document.createElement("strong");
+    who.dataset.i18nIgnore = "";
+    who.textContent = `@${member.username}`;
+    const when = document.createElement("small");
+    when.textContent = formatTimestamp(new Date(member.joined_at).getTime());
+    const status = document.createElement("span");
+    const key = statusLabels[member.status] ? member.status : "registered";
+    status.className = `tracker-badge team-status-${key}`;
+    status.textContent = statusLabels[key];
+    row.append(who, when, status);
+    if (member.plan_name) {
+      const plan = document.createElement("span");
+      plan.className = "team-plan";
+      plan.dataset.i18nIgnore = "";
+      plan.textContent = member.plan_name;
+      row.append(plan);
+    }
+    list.append(row);
+  });
+}
+
+document.querySelector("#team-copy-link")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const link = document.querySelector("#referral-link")?.textContent ?? "";
+  if (!currentProfile || !link.startsWith("http")) {
+    showToast(t("Sign in to get your personal referral link."));
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast(t("Referral link copied to clipboard."));
+    button.classList.add("copied");
+    setTimeout(() => button.classList.remove("copied"), 1800);
+  } catch {
+    showToast(link);
+  }
+});
 let referralProgressCache = [];
 let referralProgressFilter = "all";
 
@@ -2395,15 +2672,17 @@ function renderMemberNotifications() {
   if (!container) return;
   container.replaceChildren();
   container.hidden = !memberNotifications.length;
-  memberNotifications.forEach(notification => {
+  // Board progress notifications live in the bell only (up to ten per cycle would flood the banner).
+  memberNotifications.filter(item => item.type !== "board_progress").forEach(notification => {
     const card = document.createElement("article");
     card.className = "member-notification";
     card.dataset.notificationId = notification.id;
     const text = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = t(notification.title);
+    const copy = notificationCopy(notification);
+    title.textContent = copy.title;
     const body = document.createElement("p");
-    body.textContent = t(notification.body);
+    body.textContent = copy.body;
     text.append(title, body);
     const actions = document.createElement("div");
     actions.className = "member-notification-actions";
@@ -2413,8 +2692,9 @@ function renderMemberNotifications() {
     const isPayout = notification.type === "referral_payout_paid";
     const isApproved = notification.type === "entry_approved";
     const isNextTier = notification.type === "next_tier_available";
-    go.dataset.notificationAction = isPayout ? "payments" : isNextTier ? "board" : "upload";
-    go.textContent = isPayout ? t("View my payment") : isNextTier ? t("Open the available board") : isApproved ? t("View my boards") : t("Upload my payment proof");
+    const isTeam = notification.type === "referral_registered" || notification.type === "referral_payment_confirmed";
+    go.dataset.notificationAction = isPayout ? "payments" : isNextTier ? "board" : isTeam ? "team" : "upload";
+    go.textContent = isPayout ? t("View my payment") : isNextTier ? t("Open the available board") : isTeam ? t("View my team") : isApproved ? t("View my boards") : t("Upload my payment proof");
     const read = document.createElement("button");
     read.type = "button";
     read.className = "button secondary-copy";
@@ -2509,13 +2789,28 @@ function renderBell() {
     const row = document.createElement("li");
     row.className = `bell-item${item.is_read ? "" : " unread"}`;
     row.dataset.bellId = item.id;
+    const copy = notificationCopy(item);
+    const icon = document.createElement("span");
+    icon.className = `bell-type-icon bell-type-${item.type}`;
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = NOTIFICATION_ICONS[item.type] ?? "🔔";
+    const content = document.createElement("div");
+    content.className = "bell-item-content";
     const title = document.createElement("strong");
-    title.textContent = t(item.title);
+    title.textContent = copy.title;
     const text = document.createElement("p");
-    text.textContent = t(item.body);
+    text.textContent = copy.body;
     const when = document.createElement("small");
     when.textContent = formatTimestamp(new Date(item.created_at).getTime());
-    row.append(title, text, when);
+    content.append(title, text, when);
+    if (!item.is_read) {
+      const mark = document.createElement("button");
+      mark.type = "button";
+      mark.className = "bell-read";
+      mark.textContent = t("Mark as read");
+      content.append(mark);
+    }
+    row.append(icon, content);
     list.append(row);
   });
 }
@@ -2528,7 +2823,8 @@ async function loadBell() {
     // Pop-up for notifications that arrived while the page was open (not for the first load).
     if (knownNotificationIds) {
       const fresh = bellItems.filter(item => !item.is_read && !knownNotificationIds.has(item.id));
-      fresh.forEach(item => showToast(`🔔 ${t(item.title)}`));
+      fresh.forEach(item => showToast(`${NOTIFICATION_ICONS[item.type] ?? "🔔"} ${notificationCopy(item).title}`));
+      if (fresh.some(item => item.type === "referral_registered" || item.type === "referral_payment_confirmed")) loadTeamPerformance();
       if (fresh.length) document.querySelector("#bell-toggle")?.classList.add("fx-ring");
       if (fresh.some(item => item.type === "entry_approved")) document.dispatchEvent(new CustomEvent("trustgift:entry-approved"));
     }
@@ -2653,6 +2949,10 @@ document.querySelector("#member-notifications")?.addEventListener("click", async
     const target = grid.querySelector(".board-available-spotlight") ?? grid;
     target.scrollIntoView({ behavior: "smooth", block: "center" });
     target.querySelector("[data-open-demo-board]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (button.dataset.notificationAction === "team") {
+    (document.querySelector("#team-section") ?? card).scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   if (button.dataset.notificationAction === "upload") {

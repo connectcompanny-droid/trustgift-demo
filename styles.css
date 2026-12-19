@@ -1256,3 +1256,42 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
   .level-card.board-available-spotlight::before { animation: none; opacity: 0; }
   .level-card.board-attention-shake { animation: none; }
 }
+
+/* Board progress tracker + My team */
+.progress-tracker, .team-section { margin: 18px 0; padding: 18px; }
+.progress-tracker-list { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.progress-tracker-card { padding: 16px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(255, 255, 255, .05); display: grid; gap: 10px; }
+.progress-tracker-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.progress-tracker-card h3 { margin: 0; font-size: 18px; }
+.tracker-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .02em; background: rgba(255, 255, 255, .12); color: #f3f4f6; }
+.tracker-badge-in_queue { background: #3b3f52; }
+.tracker-badge-filling { background: #7a5200; color: #ffe9b0; }
+.tracker-badge-ready, .team-status-confirmed { background: #0f5a36; color: #c8ffe2; }
+.tracker-badge-completed { background: #2c3a63; color: #d6e2ff; }
+.team-status-registered { background: #3b3f52; }
+.team-status-pending_proof { background: #7a5200; color: #ffe9b0; }
+.tracker-counters { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.tracker-filled { font-size: 22px; }
+.tracker-queue { font-weight: 700; color: #ffe9b0; }
+.tracker-bar { height: 12px; border-radius: 999px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.tracker-bar-fill { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #22c55e, #86efac); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform .9s cubic-bezier(.22, 1, .36, 1); will-change: transform; }
+.tracker-left { margin: 0; font-weight: 600; }
+.tracker-money { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+.tracker-money dt { color: #c7cbd6; }
+.tracker-money dd { margin: 0; font-weight: 700; text-align: right; }
+.team-kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px; }
+.team-kpi { padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); display: grid; gap: 2px; }
+.team-kpi strong { font-size: 28px; font-variant-numeric: tabular-nums; }
+.team-kpi span { color: #c7cbd6; font-size: 13px; }
+.team-batch { display: grid; gap: 8px; margin-bottom: 14px; }
+.team-batch-label { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.team-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.team-member { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.team-member strong { flex: 1 1 140px; overflow-wrap: anywhere; }
+.team-member small, .team-plan { color: #c7cbd6; font-variant-numeric: tabular-nums; }
+.team-copy-pill.copied { outline: 2px solid #22c55e; }
+.bell-item { display: flex; gap: 10px; align-items: flex-start; }
+.bell-type-icon { flex: 0 0 auto; font-size: 20px; line-height: 1.2; }
+.bell-item-content { min-width: 0; flex: 1; }
+.bell-read { margin-top: 6px; padding: 4px 10px; font-size: 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: inherit; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .tracker-bar-fill { transition: none; } }
