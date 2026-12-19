@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://brtjkonjrxtupgkshgij.supabase.co wss://brtjkonjrxtupgkshgij.supabase.co https://esm.sh https://cdn.jsdelivr.net https://unpkg.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#050607">
+    <meta name="robots" content="noindex">
+    <title>My team — TrustGift</title>
+    <link rel="icon" href="favicon.ico?v=2" sizes="any">
+    <link rel="icon" href="favicon-32.png?v=2" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+    <link rel="manifest" href="site.webmanifest?v=2">
+    <link rel="stylesheet" href="styles.css?v=47">
+    <link rel="stylesheet" href="ui-polish.css?v=6">
+  </head>
+  <body data-page="team" class="member-page">
+    <header id="app-header"></header>
+    <main>
+      <section class="view page-view">
+        <div class="narrow-page member-page-wrap">
+          <div class="page-title"><span class="page-icon">☷</span><div><h1>My team</h1><p>Your direct referrals and your progress toward the next commission payout.</p></div></div>
+          <div class="team-link-pill">
+            <code id="team-link" data-i18n-ignore>—</code>
+            <button class="button secondary-copy team-copy-pill" id="team-copy-link" type="button">Copy my referral link</button>
+          </div>
+          <section class="surface-card team-section" aria-labelledby="team-kpi-title">
+            <h2 class="visually-hidden" id="team-kpi-title">Team performance</h2>
+            <div class="team-kpis" id="team-kpis"></div>
+            <div class="team-batch" id="team-batch"></div>
+          </section>
+          <section class="surface-card member-feed" aria-labelledby="team-alerts-title">
+            <h2 id="team-alerts-title">Referral alerts</h2>
+            <ul class="feed-list" id="team-alerts" aria-live="polite"></ul>
+          </section>
+          <section class="surface-card team-section" aria-labelledby="team-list-title">
+            <h2 id="team-list-title">Team members</h2>
+            <ul class="team-list" id="team-list" aria-live="polite"></ul>
+          </section>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <a class="brand" href="index.html#dashboard"><img class="brand-mark" src="logo.png?v=2" alt="" width="36" height="36"><span>TrustGift</span></a>
+      <span>© 2026 TrustGift</span>
+    </footer>
+    <div class="toast" role="status" aria-live="polite"></div>
+    <script src="supabase-config.js?v=2"></script>
+    <script src="translations.js?v=61"></script>
+    <script src="notify-copy.js?v=1"></script>
+    <script src="shell.js?v=1"></script>
+    <script src="team.js?v=1"></script>
+    <script src="ui-polish.js?v=1"></script>
+  </body>
+</html>

@@ -19,7 +19,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <link rel="stylesheet" href="styles.css?v=46">
+    <link rel="stylesheet" href="styles.css?v=47">
     <link rel="stylesheet" href="ui-polish.css?v=6">
   </head>
   <body>
@@ -40,6 +40,8 @@
         </div>
         <div class="nav-menu nav-menu-member" id="nav-menu-member" data-nav-menu="member" role="group" aria-label="Member menu" hidden>
           <a href="#dashboard">▦&nbsp; Dashboard</a>
+          <a href="progress.html">◔&nbsp; Board Progress</a>
+          <a href="team.html">☷&nbsp; My Team</a>
           <a href="#gifts">♙&nbsp; Gifts</a>
           <a href="#referrals">♧&nbsp; Referrals</a>
           <a href="#leaderboard">♧&nbsp; Leaderboard</a>
@@ -164,29 +166,6 @@
               <p id="dashboard-entry-detail"></p>
             </div>
             <p class="dashboard-demo-note">Direct automated cash payouts are not enabled yet; entries and proofs are reviewed by administration.</p>
-          </section>
-
-          <section class="surface-card progress-tracker" id="progress-tracker" aria-labelledby="progress-tracker-title">
-            <div class="dashboard-charts-heading">
-              <div>
-                <h2 id="progress-tracker-title">Board progress tracker</h2>
-                <p>How many positions are filled, how many people are left and what you receive.</p>
-              </div>
-            </div>
-            <div class="progress-tracker-list" id="progress-tracker-list" aria-live="polite"></div>
-          </section>
-
-          <section class="surface-card team-section" id="team-section" aria-labelledby="team-title">
-            <div class="dashboard-charts-heading">
-              <div>
-                <h2 id="team-title">My team</h2>
-                <p>Your direct referrals and your progress toward the next commission payout.</p>
-              </div>
-              <button class="button secondary-copy team-copy-pill" id="team-copy-link" type="button">Copy my referral link</button>
-            </div>
-            <div class="team-kpis" id="team-kpis"></div>
-            <div class="team-batch" id="team-batch"></div>
-            <ul class="team-list" id="team-list" aria-live="polite"></ul>
           </section>
 
           <section class="surface-card dashboard-charts" id="dashboard-charts" aria-labelledby="dashboard-charts-title">
@@ -588,10 +567,11 @@
     <div class="toast" role="status" aria-live="polite"></div>
     <div class="signup-popup" id="signup-popup" role="status" aria-live="polite"></div>
     <script src="supabase-config.js?v=2"></script>
-    <script src="translations.js?v=60"></script>
+    <script src="translations.js?v=61"></script>
+    <script src="notify-copy.js?v=1"></script>
     <script src="countries.js?v=2"></script>
     <script src="crypto-networks.js?v=1"></script>
-    <script src="app.js?v=67"></script>
+    <script src="app.js?v=68"></script>
     <script src="pwa-install.js?v=2"></script>
     <script src="motion.js?v=1"></script>
     <script src="ui-polish.js?v=1"></script>
