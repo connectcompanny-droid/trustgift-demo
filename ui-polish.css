@@ -191,3 +191,32 @@ h1 { letter-spacing: -.02em; text-wrap: balance; }
 }
 .leaderboard-table th { background: rgba(255, 255, 255, .03); }
 .dashboard-metric, .dashboard-entry-summary, .commissions-panel .surface-card { background-color: rgba(10, 12, 15, .6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* ---- Logged-in header: 8 menu items do not fit a desktop bar below 1400px ----------------------
+   960-1239px: keep the hamburger drawer. 1240-1399px: inline menu, compact, without the @user block. */
+@media (min-width: 960px) and (max-width: 1239px) {
+  .authenticated .main-nav { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: none; align-items: stretch; padding: 10px; border: 1px solid #292a2e; border-radius: 14px; background: #0b0c0e; box-shadow: 0 8px 26px #0008; }
+  .authenticated .main-nav.open { display: flex; flex-direction: column; }
+  .authenticated .main-nav .nav-menu { flex-direction: column; align-items: stretch; gap: 0; }
+  .authenticated .main-nav a { padding: 11px; font-size: 14px; }
+  .authenticated .menu-toggle { display: inline-flex; }
+  .authenticated .header-actions { margin-left: auto; }
+}
+@media (min-width: 1240px) and (max-width: 1399px) {
+  .authenticated .site-header { gap: 14px; }
+  .authenticated .main-nav, .authenticated .nav-menu { gap: 12px; }
+  .authenticated .main-nav a { font-size: 12.5px; }
+  .authenticated .member-account { display: none !important; }
+  .authenticated .header-actions { gap: 6px; }
+  .authenticated .language { padding: 4px 6px; }
+}
+
+/* Empty states inside the new member pages: the global .empty-copy margins (34px/24px) are too tall here */
+.feed-list .empty-copy, .team-list .empty-copy, .progress-empty .empty-copy { margin: 0; padding: 4px 0; list-style: none; }
+.member-page-wrap .surface-card[hidden] { display: none; }
+
+/* Phones: `.authenticated .dashboard-only { display: inline-flex !important }` (styles.css) out-ranked the
+   `.member-account { display: none }` rule, so @user pushed the sign-out and menu buttons off screen. */
+@media (max-width: 639px) {
+  .authenticated .member-account { display: none !important; }
+}

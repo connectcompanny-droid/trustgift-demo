@@ -2596,7 +2596,7 @@ bellToggle?.addEventListener("click", () => {
   bellToggle.setAttribute("aria-expanded", String(!bellPanel.hidden));
 });
 document.addEventListener("click", event => {
-  if (bellPanel && !bellPanel.hidden && !event.target.closest("#notification-bell")) {
+  if (bellPanel && !bellPanel.hidden && !event.composedPath().some(node => node.id === "notification-bell")) {
     bellPanel.hidden = true;
     bellToggle.setAttribute("aria-expanded", "false");
   }

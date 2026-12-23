@@ -166,16 +166,18 @@
       toggle.setAttribute("aria-expanded", String(!panel.hidden));
     });
     document.addEventListener("click", event => {
-      if (!panel.hidden && !event.target.closest("#notification-bell")) {
+      const inside = event.composedPath().some(node => node.id === "notification-bell");
+      if (!panel.hidden && !inside) {
         panel.hidden = true;
         toggle.setAttribute("aria-expanded", "false");
       }
     });
     document.querySelector("#bell-list").addEventListener("click", event => {
       const row = event.target.closest("[data-bell-id]");
-      if (row) markRead(row.dataset.bellId);
+      if (row && client) markRead(row.dataset.bellId);
     });
     document.querySelector("#bell-mark-all").addEventListener("click", async () => {
+      if (!client) return;
       items.forEach(item => { item.is_read = true; });
       renderBell();
       listeners.forEach(callback => callback(items));
@@ -199,6 +201,12 @@
   // ---- bootstrap -----------------------------------------------------------------------------
   const ready = (async () => {
     buildHeader();
+    wireBell();
+    document.querySelector("#sign-out").addEventListener("click", async () => {
+      if (!client) return;
+      const { error } = await client.auth.signOut();
+      if (error) toast(error.message);
+    });
     document.body.classList.add("authenticated");
     client = await window.ensureSupabaseClient?.();
     if (!client) {
@@ -214,17 +222,12 @@
     client.auth.onAuthStateChange(event => {
       if (event === "SIGNED_OUT") location.replace("index.html#signin");
     });
-    document.querySelector("#sign-out").addEventListener("click", async () => {
-      const { error } = await client.auth.signOut();
-      if (error) toast(error.message);
-    });
     const { data: profile } = await client.from("profiles")
       .select("username, referral_code").eq("id", userId).maybeSingle();
     if (profile) {
       document.querySelector("#shell-username").textContent = `@${profile.username}`;
       document.querySelector("#shell-code").textContent = profile.referral_code;
     }
-    wireBell();
     refreshNotifications();
     startLive();
     return { client, user: session.user, profile };

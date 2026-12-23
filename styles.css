@@ -405,7 +405,7 @@ h1, h2, p { margin-top: 0; }
 .invite-progress-label span:last-child { white-space: nowrap; }
 .invite-panel > p { margin: 13px 0 0; color: #75839b; font-size: 12px; }
 .invite-panel > p a { color: #aeb8c9; }
-.filter-tabs { display: flex; gap: 6px; margin: 20px 0 10px; }
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 10px; }
 .filter-tab { border: 0; border-radius: 14px; padding: 9px 13px; color: #9baac0; background: transparent; cursor: pointer; }
 .filter-tab.active { color: #f4f4f5; background: #18191c; }
 .referral-empty { display: grid; min-height: 140px; place-items: center; padding: 22px; }
@@ -1293,7 +1293,7 @@ body.admin-mode .site-header { border-bottom: 2px solid #8c69c2; background-imag
 .bell-item { display: flex; gap: 10px; align-items: flex-start; }
 .bell-type-icon { flex: 0 0 auto; font-size: 20px; line-height: 1.2; }
 .bell-item-content { min-width: 0; flex: 1; }
-.bell-read { margin-top: 6px; padding: 4px 10px; font-size: 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: inherit; cursor: pointer; }
+.bell-read { margin-top: 6px; margin-left: 8px; padding: 4px 10px; font-size: 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .tracker-bar-fill { transition: none; } }
 
 /* Member pages outside index.html (progress.html, team.html) */

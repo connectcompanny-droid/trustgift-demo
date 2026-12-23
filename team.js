@@ -37,6 +37,8 @@
     kpis.replaceChildren();
     batch.replaceChildren();
     list.replaceChildren();
+    const kpiCard = kpis.closest(".surface-card");
+    if (kpiCard) kpiCard.hidden = !team;
     if (!team) {
       list.append(make("li", "empty-copy", t("Could not load your team. Refresh the page.")));
       return;
